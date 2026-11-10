@@ -7,6 +7,6 @@ longevityPipeline(
     backend: 'aws',
     region: 'eu-west-1',
     test_name: 'longevity_twcs_test.TWCSLongevityTest.test_custom_time',
-    test_config: '''["test-cases/longevity/longevity-twcs-48h.yaml", "configurations/tablets_disabled.yaml"]''',
+    test_config: '''["test-cases/longevity/longevity-twcs-48h.yaml", "configurations/topology-barrier-stall-events.yaml", "configurations/tablets_disabled.yaml"]''',
 
 )
