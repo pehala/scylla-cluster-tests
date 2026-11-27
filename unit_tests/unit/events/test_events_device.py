@@ -16,6 +16,7 @@ import multiprocessing
 import threading
 
 import pytest
+import zmq
 
 from sdcm.sct_events.events_device import EventsDevice, get_events_main_device, start_events_main_device
 from sdcm.sct_events.health import ClusterHealthValidatorEvent
@@ -26,6 +27,24 @@ from sdcm.wait import wait_for
 def events_device(events_processes_registry):
     """Provide an unstarted EventsDevice bound to the per-test registry."""
     return EventsDevice(_registry=events_processes_registry)
+
+
+def publish_once_subscribed(events_device, *events):
+    """Publish the events from a thread once the device has received the subscription of the test subscriber."""
+
+    def publish():
+        events_device.wait_for_subscribers(1, timeout=5)
+        for event in events:
+            events_device.publish_event(event)
+
+    threading.Thread(target=publish, daemon=True).start()
+
+
+def stop_reads_after_timeout(stop_event, timeout=10):
+    """Set the stop event after the timeout, so the reads of a lost event end instead of waiting forever."""
+    timer = threading.Timer(interval=timeout, function=stop_event.set)
+    timer.start()
+    return timer
 
 
 def test_defaults(events_device, events_processes_registry):
@@ -40,16 +59,11 @@ def test_publish_subscribe(events_device):
     event1 = ClusterHealthValidatorEvent.NodeStatus()
     event2 = ClusterHealthValidatorEvent.NodePeersNulls()
 
-    # Put events to the publish queue.
-    events_device.publish_event(event1)
-    events_device.publish_event(event2)
-
     stop_event = threading.Event()
     counter = multiprocessing.Value(ctypes.c_uint32, 0)
-
-    threading.Timer(interval=1, function=stop_event.set).start()  # stop subscriber in 1 second.
-    events_device.start_delay = 0.5
     events_device.start()
+    publish_once_subscribed(events_device, event1, event2)
+    safety_stop = stop_reads_after_timeout(stop_event)
 
     try:
         events_generator = events_device.outbound_events(stop_event=stop_event, events_counter=counter)
@@ -62,9 +76,11 @@ def test_publish_subscribe(events_device):
         assert event2_class == "ClusterHealthValidatorEvent"
         assert event2_received == event2
 
+        stop_event.set()
         with pytest.raises(StopIteration):
             next(events_generator)
     finally:
+        safety_stop.cancel()
         events_device.stop(timeout=5)
 
     assert events_device.events_counter == counter.value
@@ -82,5 +98,56 @@ def test_start_get_events_main_device(events_processes_registry):
         assert events_device.events_counter == 0
         assert events_device.is_alive()
         assert events_device.subscribe_address
+    finally:
+        events_device.stop(timeout=5)
+
+
+def test_event_is_counted_when_subscriber_asks_for_next_one(events_device):
+    """The device counts an event once the subscriber asks for the next one, after it has processed the event."""
+    stop_event = threading.Event()
+    counter = multiprocessing.Value(ctypes.c_uint32, 0)
+    events_device.start()
+    publish_once_subscribed(
+        events_device, ClusterHealthValidatorEvent.NodeStatus(), ClusterHealthValidatorEvent.NodePeersNulls()
+    )
+    safety_stop = stop_reads_after_timeout(stop_event)
+
+    try:
+        events_generator = events_device.outbound_events(stop_event=stop_event, events_counter=counter)
+        next(events_generator)
+        assert counter.value == 0
+        next(events_generator)
+        assert counter.value == 1
+        stop_event.set()
+        with pytest.raises(StopIteration):
+            next(events_generator)
+        assert counter.value == 2
+    finally:
+        safety_stop.cancel()
+        events_device.stop(timeout=5)
+
+
+def test_wait_for_subscribers_returns_once_subscribed(events_device):
+    """wait_for_subscribers() returns once the device has received the subscription of a new SUB socket."""
+    events_device.start()
+
+    try:
+        with zmq.Context() as ctx, ctx.socket(zmq.SUB) as sub:
+            sub.connect(events_device.subscribe_address)
+            sub.subscribe(b"")
+            events_device.wait_for_subscribers(1, timeout=5)
+            assert events_device.subscribers == 1
+    finally:
+        events_device.stop(timeout=5)
+
+
+def test_wait_for_subscribers_warns_on_timeout(events_device, caplog):
+    """wait_for_subscribers() logs a warning and returns when the subscribers do not come in time."""
+    events_device.start()
+
+    try:
+        events_device.wait_for_subscribers(1, timeout=0.2)
+        assert events_device.subscribers == 0
+        assert "EventsDevice has 0 of 1 subscribers after 0.2s" in caplog.text
     finally:
         events_device.stop(timeout=5)
