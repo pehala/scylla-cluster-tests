@@ -1,4 +1,5 @@
 import logging
+import threading
 import time
 from contextlib import ExitStack
 from pathlib import Path
@@ -15,38 +16,101 @@ logger = logging.getLogger(__name__)
 # a timeout is a deadline, not a transient failure — it must never be retried
 TIMEOUT_EXCEPTIONS = (CommandTimedOut, InvokeCommandTimedOut)
 POLL_MAX_SSH_FAILURES = 10
+POLL_INTERVAL = 10  # seconds, the longest delay before a set stop event stops the command
+POLL_SSH_GRACE = 30  # seconds the SSH call of one bounded poll may take beyond the poll itself
+STILL_RUNNING_EXIT_CODE = 124  # exit code of `timeout` when the bounded poll ends with the process still running
 
 
-def _poll_process(remoter: RemoteCmdRunnerBase, pid: str, cmd: str, deadline: float | None, timeout: float | None):
+class CommandStopped(Exception):
+    """The stop event of a long running command was set: the command was killed on the host before it ended."""
+
+    def __init__(self, result: Result):
+        self.result = result
+        super().__init__(f"Command was stopped by its stop event: {result.command}")
+
+
+def stop_process_tree(remoter: RemoteCmdRunnerBase, pid: str):
+    """Kill the process `pid` and all its descendants with SIGTERM, and wait up to 10 s for `pid` to exit.
+
+    A failure to reach the host is logged: the caller asked for the stop, and it goes on with it.
+    """
+    try:
+        remoter.run(
+            f"tree() {{ echo $1; for child in $(pgrep -P $1); do tree $child; done; }}; "
+            f"kill -TERM $(tree {pid}) 2>/dev/null; "
+            f"timeout 10 sh -c 'while [ -e /proc/{pid} ]; do sleep 0.1; done'",
+            timeout=10 + POLL_SSH_GRACE,
+            ignore_status=True,
+            retry=0,
+            verbose=False,
+        )
+    except Exception:  # noqa: BLE001
+        logger.warning("<%s> failed to kill the long running command %s", remoter.hostname, pid, exc_info=True)
+
+
+def _poll_process(  # noqa: PLR0913
+    remoter: RemoteCmdRunnerBase,
+    pid: str,
+    cmd: str,
+    deadline: float | None,
+    timeout: float | None,
+    stop_event: threading.Event | None = None,
+    poll_interval: float = POLL_INTERVAL,
+):
     """Wait for the remote process to exit, treating `deadline` as a hard wall-clock limit.
 
     An SSH disconnect resumes watching the same pid with the remaining time budget,
     while a timeout is a deadline, not a transient failure — it is never retried.
+
+    With `stop_event`, the process is watched in remote polls of at most `poll_interval` seconds, and
+    `stop_event` is checked between them: once it is set, the process tree is killed and CommandStopped raised.
     """
-    poll_cmd = f"while [ -e /proc/{pid.strip()} ]; do sleep 0.1; done"
-    timed_out_result = Result(command=cmd, stdout="", stderr="", exited=-1, hide=("stderr", "stdout"), pty=False)
+    pid = pid.strip()
+    result = Result(command=cmd, stdout="", stderr="", exited=-1, hide=("stderr", "stdout"), pty=False)
     ssh_failures = 0
     while True:
+        if stop_event is not None and stop_event.is_set():
+            stop_process_tree(remoter, pid)
+            raise CommandStopped(result=result)
         remaining = deadline - time.perf_counter() if deadline else None
         if remaining is not None and remaining <= 0:
-            raise CommandTimedOut(result=timed_out_result, timeout=timeout)
-        try:
-            remoter.run(poll_cmd, timeout=remaining, retry=0, verbose=False)
-            return
-        except TIMEOUT_EXCEPTIONS as exc:
-            # report the actual command rather than the poll one-liner
-            raise CommandTimedOut(result=timed_out_result, timeout=timeout) from exc
-        except Exception:
-            ssh_failures += 1
-            if ssh_failures >= POLL_MAX_SSH_FAILURES:
-                raise
-            logger.warning(
-                "<%s> polling long running command was interrupted (attempt %d/%d), reconnecting",
-                remoter.hostname,
-                ssh_failures,
-                POLL_MAX_SSH_FAILURES,
+            raise CommandTimedOut(result=result, timeout=timeout)
+        poll_cmd = f"while [ -e /proc/{pid} ]; do sleep 0.1; done"
+        ssh_timeout = remaining
+        if stop_event is not None:
+            # the remote side bounds the poll, so a still running process is an exit code, not an SSH timeout
+            poll_cmd = f"timeout {poll_interval} sh -c '{poll_cmd}'"
+            ssh_timeout = (
+                poll_interval + POLL_SSH_GRACE if remaining is None else min(poll_interval + POLL_SSH_GRACE, remaining)
             )
-            time.sleep(5)
+        try:
+            poll_result = remoter.run(poll_cmd, timeout=ssh_timeout, ignore_status=True, retry=0, verbose=False)
+            if poll_result.exited == 0:
+                return
+            if poll_result.exited != STILL_RUNNING_EXIT_CODE:
+                raise UnexpectedExit(result=poll_result)
+        except TIMEOUT_EXCEPTIONS as exc:
+            if ssh_timeout == remaining:
+                # the poll ran until the deadline; report the actual command rather than the poll one-liner
+                raise CommandTimedOut(result=result, timeout=timeout) from exc
+            ssh_failures = count_ssh_failure(remoter, ssh_failures, exc)
+        except Exception as exc:  # noqa: BLE001
+            ssh_failures = count_ssh_failure(remoter, ssh_failures, exc)
+
+
+def count_ssh_failure(remoter: RemoteCmdRunnerBase, ssh_failures: int, exc: Exception) -> int:
+    """Count one failed poll: raise `exc` at the POLL_MAX_SSH_FAILURES-th, else wait 5 s to reconnect."""
+    ssh_failures += 1
+    if ssh_failures >= POLL_MAX_SSH_FAILURES:
+        raise exc
+    logger.warning(
+        "<%s> polling long running command was interrupted (attempt %d/%d), reconnecting",
+        remoter.hostname,
+        ssh_failures,
+        POLL_MAX_SSH_FAILURES,
+    )
+    time.sleep(5)
+    return ssh_failures
 
 
 def run_long_running_cmd(
@@ -56,6 +120,8 @@ def run_long_running_cmd(
     ignore_status: bool = False,
     verbose: bool = True,
     retry: int = 0,
+    stop_event: threading.Event | None = None,
+    poll_interval: float = POLL_INTERVAL,
 ):
     """
     Run a long-running command on the remote host. The command is executed in the background and the function waits
@@ -67,6 +133,10 @@ def run_long_running_cmd(
     i.e. nodetool decommission or nodetool darin
 
     The function returns the result of the command, same as remote.run() or remote.sudo() functions.
+
+    When `stop_event` is set, within `poll_interval` seconds the command and its child processes are killed on the
+    host, and CommandStopped is raised. Killing the command stops only its processes: an operation it started in
+    Scylla, like a cleanup started by `nodetool cleanup`, goes on until the caller stops it.
     """
     assert retry == 0, "retry is not supported for long running commands, always use it with retry=0"
 
@@ -92,7 +162,15 @@ def run_long_running_cmd(
             logger.debug("<%s> execute run_long_running_cmd: %s", remoter.hostname, remote_command)
         pid = remoter.run(remote_command, retry=0, verbose=verbose).stdout
 
-        _poll_process(remoter, pid, cmd, deadline=start_time + timeout if timeout else None, timeout=timeout)
+        _poll_process(
+            remoter,
+            pid,
+            cmd,
+            deadline=start_time + timeout if timeout else None,
+            timeout=timeout,
+            stop_event=stop_event,
+            poll_interval=poll_interval,
+        )
 
         stdout = str(remoter.run(f"cat {cmd_stdout_log}", verbose=False).stdout)
         stderr = str(remoter.run(f"cat {cmd_stderr_log}", verbose=False).stdout)

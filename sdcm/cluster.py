@@ -137,7 +137,7 @@ from sdcm.remote import (
 from sdcm.remote.agent_cmd_runner import AgentCmdRunner
 from sdcm.remote.libssh2_client import UnexpectedExit as Libssh2_UnexpectedExit
 from sdcm.remote.remote_file import dict_to_yaml_file, remote_file, yaml_file_to_dict
-from sdcm.remote.remote_long_running import run_long_running_cmd
+from sdcm.remote.remote_long_running import CommandStopped, run_long_running_cmd
 from sdcm.sct_events import Severity
 from sdcm.sct_events.base import LogEvent, add_severity_limit_rules, max_severity
 from sdcm.sct_events.continuous_event import ContinuousEventsRegistry
@@ -4069,7 +4069,7 @@ class BaseNode(AutoSshContainerMixin):
             options += "-u {} -pw '{}' ".format(*credentials)
         return f"{self.add_install_prefix('/usr/bin/nodetool')} {options} {sub_cmd} {args}"
 
-    def run_nodetool(
+    def run_nodetool(  # noqa: PLR0913
         self,
         sub_cmd: str,
         args: str = "",
@@ -4083,6 +4083,7 @@ class BaseNode(AutoSshContainerMixin):
         publish_event: bool = True,
         retry: int = 1,
         long_running: bool = False,
+        stop_event: threading.Event | None = None,
     ) -> Result:
         """
             Wrapper for nodetool command.
@@ -4104,8 +4105,11 @@ class BaseNode(AutoSshContainerMixin):
         :param error_message: additional error message to exception message
         :param publish_event: publish event or not
         :param long_running: command would be executed on host, and polled for results
+        :param stop_event: with long_running, setting it kills the command on the host and raises CommandStopped
         :return: Remoter result object
         """
+        if stop_event is not None and not long_running:
+            raise ValueError("stop_event works only with long_running=True")
         cmd = self._gen_nodetool_cmd(sub_cmd, args, options)
 
         with NodetoolEvent(
@@ -4113,7 +4117,7 @@ class BaseNode(AutoSshContainerMixin):
         ) as nodetool_event:
             try:
                 if long_running:
-                    runner = partial(run_long_running_cmd, self.remoter)
+                    runner = partial(run_long_running_cmd, self.remoter, stop_event=stop_event)
                 else:
                     runner = self.remoter.run
                 with DbNodeLogger([self], f"nodetool {cmd}", target_node=self):
@@ -4126,6 +4130,9 @@ class BaseNode(AutoSshContainerMixin):
             except Exception as details:  # noqa: BLE001
                 if isinstance(details, RetryableNetworkException):
                     details = details.original
+                if isinstance(details, CommandStopped):
+                    # the caller asked for the stop, it is no failure of the command
+                    raise
                 if coredump_on_timeout and details.__class__.__name__.endswith("CommandTimedOut"):
                     message = f"Generating a Scylla core dump by SIGQUIT due to a nodetool command '{sub_cmd}' timeout"
                     collect_diagnostic_data(self)

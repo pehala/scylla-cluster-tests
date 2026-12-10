@@ -86,6 +86,7 @@ from sdcm.nemesis.utils.topology_ops import grow_cluster, shrink_cluster
 from sdcm.prometheus import nemesis_metrics_obj
 from sdcm.provision.helpers.certificate import TLSAssets, update_certificate
 from sdcm.remote.libssh2_client.exceptions import UnexpectedExit as Libssh2UnexpectedExit
+from sdcm.remote.remote_long_running import CommandStopped
 from sdcm.sct_events import Severity
 from sdcm.sct_events.database import DatabaseLogEvent
 from sdcm.sct_events.decorators import raise_event_on_failure
@@ -1859,7 +1860,12 @@ class NemesisRunner:
         def _nodetool_cleanup(node):
             InfoEvent("NodetoolCleanupMonkey %s" % node).publish()
             with adaptive_timeout(Operations.CLEANUP, node, timeout=60):
-                node.run_nodetool(sub_cmd="cleanup", long_running=True, retry=0)
+                try:
+                    node.run_nodetool(sub_cmd="cleanup", long_running=True, retry=0, stop_event=self.termination_event)
+                except CommandStopped:
+                    # killing the nodetool client leaves the cleanup running in Scylla
+                    node.run_nodetool("stop CLEANUP", timeout=120, ignore_status=True, retry=0)
+                    raise
 
         parallel_objects = ParallelObject(self.cluster.nodes, num_workers=min(32, len(self.cluster.nodes)), timeout=300)
         with self.action_log_scope("Cleanup all nodes in parallel"):

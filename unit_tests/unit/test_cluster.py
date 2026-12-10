@@ -41,6 +41,7 @@ from sdcm.provision.common.utils import disable_firewall as disable_firewall_scr
 from sdcm.provision.network_configuration import NetworkInterface, ScyllaNetworkConfiguration
 from sdcm.remote import LocalCmdRunner
 from sdcm.remote.agent_cmd_runner import AgentCmdRunner
+from sdcm.remote.remote_long_running import CommandStopped
 from sdcm.sct_config import SCTConfiguration
 from sdcm.sct_events.database import SYSTEM_ERROR_EVENTS_PATTERNS
 from sdcm.sct_events.filters import DbEventsFilter
@@ -2189,3 +2190,29 @@ def test_base_node_checks_vector_only_for_the_vector_transport(logs_transport, c
         node.configure_remote_logging()
 
     assert ensure.called is checked
+
+
+def test_run_nodetool_stopped_command_raises_without_error():
+    """A long running nodetool command stopped by its stop event raises CommandStopped and records no error."""
+    node = LocalNode(name="test_local_node", parent_cluster=DummyDbCluster(nodes=[]))
+    node.init()
+    stop_event = threading.Event()
+    stopped = CommandStopped(result=Result(command="nodetool cleanup", stdout="", stderr="", exited=-1))
+
+    with (
+        unittest.mock.patch("sdcm.cluster.run_long_running_cmd", side_effect=stopped) as run_long_running,
+        unittest.mock.patch("sdcm.cluster.NodetoolEvent") as nodetool_event,
+        pytest.raises(CommandStopped),
+    ):
+        node.run_nodetool("cleanup", long_running=True, retry=0, stop_event=stop_event)
+
+    assert run_long_running.call_args.kwargs["stop_event"] is stop_event
+    nodetool_event.return_value.__enter__.return_value.add_error.assert_not_called()
+
+
+def test_run_nodetool_stop_event_needs_long_running():
+    """A stop event without long_running is refused: only a long running command watches it."""
+    node = LocalNode(name="test_local_node", parent_cluster=DummyDbCluster(nodes=[]))
+
+    with pytest.raises(ValueError, match="long_running"):
+        node.run_nodetool("cleanup", stop_event=threading.Event())
