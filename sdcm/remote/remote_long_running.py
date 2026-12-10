@@ -18,6 +18,7 @@ TIMEOUT_EXCEPTIONS = (CommandTimedOut, InvokeCommandTimedOut)
 POLL_MAX_SSH_FAILURES = 10
 POLL_INTERVAL = 10  # seconds, the longest delay before a set stop event stops the command
 POLL_SSH_GRACE = 30  # seconds the SSH call of one bounded poll may take beyond the poll itself
+STOP_TIMEOUT = 10  # seconds a stopped command gets to exit after each signal
 STILL_RUNNING_EXIT_CODE = 124  # exit code of `timeout` when the bounded poll ends with the process still running
 
 
@@ -29,23 +30,31 @@ class CommandStopped(Exception):
         super().__init__(f"Command was stopped by its stop event: {result.command}")
 
 
-def stop_process_tree(remoter: RemoteCmdRunnerBase, pid: str):
-    """Kill the process `pid` and all its descendants with SIGTERM, and wait up to 10 s for `pid` to exit.
+def stop_process_group(remoter: RemoteCmdRunnerBase, pid: str, cmd: str):
+    """Stop the command started by `setsid` as process group `pid`: SIGTERM, then SIGKILL if it outlives STOP_TIMEOUT.
 
-    A failure to reach the host is logged: the caller asked for the stop, and it goes on with it.
+    The whole group gets the signal, so the children of the command stop with it. A failure to reach the host
+    is logged: the caller asked for the stop, and it goes on with it.
     """
     try:
-        remoter.run(
-            f"tree() {{ echo $1; for child in $(pgrep -P $1); do tree $child; done; }}; "
-            f"kill -TERM $(tree {pid}) 2>/dev/null; "
-            f"timeout 10 sh -c 'while [ -e /proc/{pid} ]; do sleep 0.1; done'",
-            timeout=10 + POLL_SSH_GRACE,
-            ignore_status=True,
-            retry=0,
-            verbose=False,
-        )
+        for signal_name in ("TERM", "KILL"):
+            remoter.run(
+                f"kill -{signal_name} -- -{pid}", timeout=POLL_SSH_GRACE, ignore_status=True, retry=0, verbose=False
+            )
+            try:
+                _poll_process(
+                    remoter,
+                    pid,
+                    cmd,
+                    deadline=time.perf_counter() + STOP_TIMEOUT,
+                    timeout=STOP_TIMEOUT,
+                    whole_group=True,
+                )
+                return
+            except CommandTimedOut:
+                logger.warning("<%s> long running command %s outlived SIG%s", remoter.hostname, pid, signal_name)
     except Exception:  # noqa: BLE001
-        logger.warning("<%s> failed to kill the long running command %s", remoter.hostname, pid, exc_info=True)
+        logger.warning("<%s> failed to stop the long running command %s", remoter.hostname, pid, exc_info=True)
 
 
 def _poll_process(  # noqa: PLR0913
@@ -56,6 +65,7 @@ def _poll_process(  # noqa: PLR0913
     timeout: float | None,
     stop_event: threading.Event | None = None,
     poll_interval: float = POLL_INTERVAL,
+    whole_group: bool = False,
 ):
     """Wait for the remote process to exit, treating `deadline` as a hard wall-clock limit.
 
@@ -63,19 +73,22 @@ def _poll_process(  # noqa: PLR0913
     while a timeout is a deadline, not a transient failure — it is never retried.
 
     With `stop_event`, the process is watched in remote polls of at most `poll_interval` seconds, and
-    `stop_event` is checked between them: once it is set, the process tree is killed and CommandStopped raised.
+    `stop_event` is checked between them: once it is set, the process group is stopped and CommandStopped raised.
+
+    With `whole_group`, it waits for every process of the process group `pid` to exit, not only for `pid`.
     """
     pid = pid.strip()
     result = Result(command=cmd, stdout="", stderr="", exited=-1, hide=("stderr", "stdout"), pty=False)
     ssh_failures = 0
     while True:
         if stop_event is not None and stop_event.is_set():
-            stop_process_tree(remoter, pid)
+            stop_process_group(remoter, pid, cmd)
             raise CommandStopped(result=result)
         remaining = deadline - time.perf_counter() if deadline else None
         if remaining is not None and remaining <= 0:
             raise CommandTimedOut(result=result, timeout=timeout)
-        poll_cmd = f"while [ -e /proc/{pid} ]; do sleep 0.1; done"
+        alive_check = f"pgrep -g {pid} >/dev/null" if whole_group else f"[ -e /proc/{pid} ]"
+        poll_cmd = f"while {alive_check}; do sleep 0.1; done"
         ssh_timeout = remaining
         if stop_event is not None:
             # the remote side bounds the poll, so a still running process is an exit code, not an SSH timeout
@@ -157,7 +170,8 @@ def run_long_running_cmd(
 
         start_time = time.perf_counter()
 
-        remote_command = f"(bash -o pipefail {cmd_bash} ; echo $? > {cmd_exit_log}) >& {cmd_stdout_log} 2> {cmd_stderr_log} </dev/null  &  echo $!"
+        # setsid makes the pid of the command the id of its process group, which a stop kills as a whole
+        remote_command = f"setsid bash -c 'bash -o pipefail {cmd_bash} ; echo $? > {cmd_exit_log}' >& {cmd_stdout_log} 2> {cmd_stderr_log} </dev/null  &  echo $!"
         if verbose:
             logger.debug("<%s> execute run_long_running_cmd: %s", remoter.hostname, remote_command)
         pid = remoter.run(remote_command, retry=0, verbose=verbose).stdout
