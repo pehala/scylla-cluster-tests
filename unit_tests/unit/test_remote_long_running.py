@@ -73,15 +73,11 @@ def test_stop_event_kills_command_and_its_children():
     stop_event = threading.Event()
     threading.Timer(1, stop_event.set).start()
     start = time.perf_counter()
-    try:
-        with pytest.raises(CommandStopped) as exc_info:
-            run_long_running_cmd(LOCALRUNNER, cmd="sleep 30.456", timeout=60, stop_event=stop_event, poll_interval=0.5)
-        command_running = is_process_running("sleep 30.456")
-    finally:
-        LOCALRUNNER.run("pkill -f 'sleep 30.456'", ignore_status=True, verbose=False)
+    with pytest.raises(CommandStopped) as exc_info:
+        run_long_running_cmd(LOCALRUNNER, cmd="sleep 30.456", timeout=60, stop_event=stop_event, poll_interval=0.5)
 
     assert time.perf_counter() - start < 10
-    assert not command_running
+    assert not is_process_running("sleep 30.456")
     assert exc_info.value.result.command == "sleep 30.456"
 
 
@@ -145,7 +141,6 @@ def test_stop_event_ends_parallel_object_wait_and_lets_the_kill_in():
         waiter_running = waiter.is_alive()
         command_running = is_process_running("sleep 31.234")
     finally:
-        LOCALRUNNER.run("pkill -f 'sleep 31.234'", ignore_status=True, verbose=False)
         waiter.join()
 
     assert not waiter_running
@@ -158,19 +153,15 @@ def test_stop_event_kills_command_ignoring_sigterm():
     stop_event = threading.Event()
     threading.Timer(1, stop_event.set).start()
     start = time.perf_counter()
-    try:
-        with pytest.raises(CommandStopped):
-            run_long_running_cmd(
-                LOCALRUNNER,
-                cmd="trap '' TERM; sleep 30.567",
-                timeout=60,
-                stop_event=stop_event,
-                poll_interval=0.5,
-                stop_timeout=1,
-            )
-        command_running = is_process_running("^sleep 30.567")
-    finally:
-        LOCALRUNNER.run("pkill -f '^sleep 30.567'", ignore_status=True, verbose=False)
+    with pytest.raises(CommandStopped):
+        run_long_running_cmd(
+            LOCALRUNNER,
+            cmd="trap '' TERM; sleep 30.567",
+            timeout=60,
+            stop_event=stop_event,
+            poll_interval=0.5,
+            stop_timeout=1,
+        )
 
     assert time.perf_counter() - start < 10
-    assert not command_running
+    assert not is_process_running("^sleep 30.567")
