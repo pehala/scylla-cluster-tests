@@ -11,6 +11,7 @@
 #
 # Copyright (c) 2020 ScyllaDB
 
+import contextlib
 import glob
 import os
 import shutil
@@ -32,6 +33,16 @@ from sdcm.utils.decorators import retrying
 
 from .base import CommandRunner, RetryableNetworkException, RetryMixin
 from .local_cmd_runner import LocalCmdRunner
+
+
+def remove_known_hosts_file(path: str, owner_pid: int) -> None:
+    """Remove the known hosts file of a remoter, in the process that created the remoter.
+
+    A forked child holds a copy of the remoter; the file stays for the parent.
+    """
+    if os.getpid() == owner_pid:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(path)
 
 
 class RemoteCmdRunnerBase(CommandRunner, RetryMixin):
@@ -99,6 +110,9 @@ class RemoteCmdRunnerBase(CommandRunner, RetryMixin):
             self.proxy_key = proxy_key
         fd, self.known_hosts_file = tempfile.mkstemp()
         os.close(fd)
+        # Runs when the remoter is garbage-collected or at interpreter exit. `stop()` keeps the file:
+        # a stopped remoter reconnects on its next command.
+        weakref.finalize(self, remove_known_hosts_file, self.known_hosts_file, os.getpid())
         self._context_generation = 0
         # `connection_thread_map` is thread-local, so it can't reach connections of other threads;
         # keep a cross-thread view of them for `abort_running_commands()`

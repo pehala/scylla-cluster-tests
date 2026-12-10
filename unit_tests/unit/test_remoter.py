@@ -11,6 +11,7 @@
 #
 # Copyright (c) 2020 ScyllaDB
 
+import gc
 import getpass
 import os
 import threading
@@ -841,3 +842,16 @@ def test_libssh2_is_up_clears_the_last_error_once_ssh_is_up():
 
     assert RemoteLibSSH2CmdRunner.is_up(runner, timeout=0.01) is True
     assert runner.last_is_up_error is None
+
+
+def test_known_hosts_file_is_removed_with_the_remoter():
+    """The temporary known hosts file of a remoter lives as long as the remoter, also across `stop()`."""
+    remoter = RemoteLibSSH2CmdRunner(hostname="127.0.0.1")
+    known_hosts_file = remoter.known_hosts_file
+
+    remoter.stop()
+    assert os.path.exists(known_hosts_file)
+
+    del remoter
+    gc.collect()
+    assert not os.path.exists(known_hosts_file)
