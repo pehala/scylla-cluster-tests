@@ -151,3 +151,26 @@ def test_stop_event_ends_parallel_object_wait_and_lets_the_kill_in():
     assert not waiter_running
     assert killed == [True]
     assert not command_running
+
+
+def test_stop_event_kills_command_ignoring_sigterm():
+    """A command that ignores SIGTERM is killed with SIGKILL once it outlives the stop timeout."""
+    stop_event = threading.Event()
+    threading.Timer(1, stop_event.set).start()
+    start = time.perf_counter()
+    try:
+        with pytest.raises(CommandStopped):
+            run_long_running_cmd(
+                LOCALRUNNER,
+                cmd="trap '' TERM; sleep 30.567",
+                timeout=60,
+                stop_event=stop_event,
+                poll_interval=0.5,
+                stop_timeout=1,
+            )
+        command_running = is_process_running("^sleep 30.567")
+    finally:
+        LOCALRUNNER.run("pkill -f '^sleep 30.567'", ignore_status=True, verbose=False)
+
+    assert time.perf_counter() - start < 10
+    assert not command_running

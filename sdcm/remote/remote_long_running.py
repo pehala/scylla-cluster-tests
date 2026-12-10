@@ -30,8 +30,8 @@ class CommandStopped(Exception):
         super().__init__(f"Command was stopped by its stop event: {result.command}")
 
 
-def stop_process_group(remoter: RemoteCmdRunnerBase, pid: str, cmd: str):
-    """Stop the command started by `setsid` as process group `pid`: SIGTERM, then SIGKILL if it outlives STOP_TIMEOUT.
+def stop_process_group(remoter: RemoteCmdRunnerBase, pid: str, cmd: str, stop_timeout: float = STOP_TIMEOUT):
+    """Stop the command started by `setsid` as process group `pid`: SIGTERM, then SIGKILL if it outlives `stop_timeout`.
 
     The whole group gets the signal, so the children of the command stop with it. A failure to reach the host
     is logged: the caller asked for the stop, and it goes on with it.
@@ -46,8 +46,8 @@ def stop_process_group(remoter: RemoteCmdRunnerBase, pid: str, cmd: str):
                     remoter,
                     pid,
                     cmd,
-                    deadline=time.perf_counter() + STOP_TIMEOUT,
-                    timeout=STOP_TIMEOUT,
+                    deadline=time.perf_counter() + stop_timeout,
+                    timeout=stop_timeout,
                     whole_group=True,
                 )
                 return
@@ -65,6 +65,7 @@ def _poll_process(  # noqa: PLR0913
     timeout: float | None,
     stop_event: threading.Event | None = None,
     poll_interval: float = POLL_INTERVAL,
+    stop_timeout: float = STOP_TIMEOUT,
     whole_group: bool = False,
 ):
     """Wait for the remote process to exit, treating `deadline` as a hard wall-clock limit.
@@ -82,7 +83,7 @@ def _poll_process(  # noqa: PLR0913
     ssh_failures = 0
     while True:
         if stop_event is not None and stop_event.is_set():
-            stop_process_group(remoter, pid, cmd)
+            stop_process_group(remoter, pid, cmd, stop_timeout)
             raise CommandStopped(result=result)
         remaining = deadline - time.perf_counter() if deadline else None
         if remaining is not None and remaining <= 0:
@@ -135,6 +136,7 @@ def run_long_running_cmd(
     retry: int = 0,
     stop_event: threading.Event | None = None,
     poll_interval: float = POLL_INTERVAL,
+    stop_timeout: float = STOP_TIMEOUT,
 ):
     """
     Run a long-running command on the remote host. The command is executed in the background and the function waits
@@ -147,8 +149,8 @@ def run_long_running_cmd(
 
     The function returns the result of the command, same as remote.run() or remote.sudo() functions.
 
-    When `stop_event` is set, within `poll_interval` seconds the command and its child processes are killed on the
-    host, and CommandStopped is raised. Killing the command stops only its processes: an operation it started in
+    When `stop_event` is set, within `poll_interval` seconds the command and its child processes get SIGTERM on the
+    host, and SIGKILL if they outlive `stop_timeout` seconds; then CommandStopped is raised. Killing the command stops only its processes: an operation it started in
     Scylla, like a cleanup started by `nodetool cleanup`, goes on until the caller stops it.
     """
     assert retry == 0, "retry is not supported for long running commands, always use it with retry=0"
@@ -184,6 +186,7 @@ def run_long_running_cmd(
             timeout=timeout,
             stop_event=stop_event,
             poll_interval=poll_interval,
+            stop_timeout=stop_timeout,
         )
 
         stdout = str(remoter.run(f"cat {cmd_stdout_log}", verbose=False).stdout)
