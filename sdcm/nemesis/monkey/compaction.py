@@ -10,6 +10,7 @@ defined here.
 """
 
 import logging
+import threading
 from functools import partial
 
 from sdcm.cluster import HOUR_IN_SEC
@@ -21,6 +22,7 @@ from sdcm.utils.adaptive_timeouts import Operations, adaptive_timeout
 from sdcm.utils.common import clear_snapshots
 from sdcm.utils.compaction_ops import CompactionOps, StartStopCompactionArgs
 from sdcm.utils.context_managers import DbNodeLogger
+from sdcm.utils.decorators import set_event_when_done
 from sdcm.utils.parallel_object import ParallelObject, ParallelObjectResult
 
 LOGGER = logging.getLogger(__name__)
@@ -32,12 +34,22 @@ def handle_start_stop_compaction_results(
     """
     Handle the results from running in parallel a compaction
     trigger and watcher / stop-compaction functions.
-    """
-    if trigger_and_watcher_futures["trigger"].exc:
-        LOGGER.warning("Trigger function failed with:\n%s", trigger_and_watcher_futures["trigger"].exc)
 
-    if trigger_and_watcher_futures["watcher"].exc:
-        raise WatcherCallableException from trigger_and_watcher_futures["watcher"].exc
+    Raises WatcherCallableException when the watcher failed, or when the watcher found no compaction
+    to stop (its result is None) and the trigger failed, i.e. the compaction did not run.
+    A trigger failure after the compaction was stopped is expected and only logged.
+    """
+    trigger = trigger_and_watcher_futures["trigger"]
+    watcher = trigger_and_watcher_futures["watcher"]
+    if watcher.exc:
+        raise WatcherCallableException from watcher.exc
+
+    if watcher.result is None:
+        if trigger.exc:
+            raise WatcherCallableException("No compaction was stopped and its trigger failed") from trigger.exc
+        LOGGER.warning("The compaction ended before it could be stopped")
+    elif trigger.exc:
+        LOGGER.warning("Trigger function failed with:\n%s", trigger.exc)
     return trigger_and_watcher_futures
 
 
@@ -190,7 +202,8 @@ class StartStopScrubCompaction(NemesisBaseClass):
         In parallel:
         2.1 Start a scrub compaction using a REST API call (via a Remoter
         curl call on the target node).
-        2.2. Watch for the scrub compaction to show up in logs.
+        2.2. Poll the compaction tasks of the node (REST API) for the
+        scrub compaction of the table.
         3. Stop the running scrub compaction by issuing a <nodetool stop
         SCRUB> command after the watcher picks up the compaction started.
 
@@ -200,18 +213,22 @@ class StartStopScrubCompaction(NemesisBaseClass):
         of the command in (4).
         """
         compaction_args = prepare_start_stop_compaction(self.runner)
-        trigger_func = partial(
-            compaction_args.compaction_ops.trigger_scrub_compaction,
-            keyspace=compaction_args.keyspace,
-            cf=compaction_args.columnfamily,
+        trigger_done = threading.Event()
+        trigger_func = set_event_when_done(trigger_done)(
+            partial(
+                compaction_args.compaction_ops.trigger_scrub_compaction,
+                keyspace=compaction_args.keyspace,
+                cf=compaction_args.columnfamily,
+            ),
         )
         watch_func = partial(
-            compaction_args.compaction_ops.stop_on_user_compaction_logged,
-            node=compaction_args.target_node,
-            mark=compaction_args.target_node.mark_log(),
-            watch_for="Scrubbing",
+            compaction_args.compaction_ops.stop_on_compaction_running,
+            compaction_type="SCRUB",
+            keyspace=compaction_args.keyspace,
+            cf=compaction_args.columnfamily,
             timeout=compaction_args.timeout,
             stop_func=compaction_args.compaction_ops.stop_scrub_compaction,
+            trigger_done=trigger_done,
         )
         ks_cf = f"{compaction_args.keyspace}.{compaction_args.columnfamily}"
         with (

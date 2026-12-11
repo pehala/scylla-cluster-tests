@@ -28,7 +28,13 @@ class StorageServiceClient(RemoteCurlClient):
 
         return self.run_remoter_curl(method="POST", path=path, params=params, timeout=360)
 
-    def scrub_ks_cf(self, keyspace: str, cf: Optional[str] = None, scrub_mode: Optional[str] = None) -> Result:
+    def scrub_ks_cf(
+        self,
+        keyspace: str,
+        cf: Optional[str] = None,
+        scrub_mode: Optional[str] = None,
+        fail_on_http_error: bool = False,
+    ) -> Result:
         params = {"cf": cf} if cf else {}
 
         if scrub_mode:
@@ -36,7 +42,7 @@ class StorageServiceClient(RemoteCurlClient):
 
         path = f"keyspace_scrub/{keyspace}"
 
-        return self.run_remoter_curl(method="GET", path=path, params=params)
+        return self.run_remoter_curl(method="GET", path=path, params=params, fail_on_http_error=fail_on_http_error)
 
     def upgrade_sstables(self, keyspace: str = "ks", cf: Optional[str] = None):
         params = {"cf": cf} if cf else {}

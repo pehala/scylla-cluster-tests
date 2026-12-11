@@ -37,11 +37,18 @@ class RemoteCurlClient(RestClient):
         data: dict[str, Any] | None = None,
         timeout: int = 120,
         retry: int = 0,
+        fail_on_http_error: bool = False,
     ):
+        """Run the request with curl on the node and return its result.
+
+        Raises ScyllaApiException when curl fails, and, with ``fail_on_http_error``, when Scylla answers
+        with an HTTP error status.
+        """
         prepared_request = self._prepare_request(method=method, path=path, params=params)
         data_arg = f" -H 'Content-Type: application/json' -d '{json.dumps(data)}'" if data is not None else ""
+        fail_arg = " --fail" if fail_on_http_error else ""
         result = self._remoter.run(
-            f"curl -v --retry 5 --retry-max-time 300 --connect-timeout 10"
+            f"curl -v{fail_arg} --retry 5 --retry-max-time 300 --connect-timeout 10"
             f' -X {prepared_request.method}{data_arg} "{prepared_request.url}"',
             timeout=timeout,
             retry=retry,

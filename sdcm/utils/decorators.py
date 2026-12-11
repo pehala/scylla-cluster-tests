@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import sys
+import threading
 import time
 from functools import cached_property, partial, wraps
 from typing import TYPE_CHECKING, Callable, Optional
@@ -159,6 +160,22 @@ def measure_time(func):
         return end - start, func_res
 
     return wrapped
+
+
+def set_event_when_done(event: threading.Event) -> Callable[[Callable], Callable]:
+    """Decorate a function to set ``event`` once it returns or raises."""
+
+    def decorator(func: Callable) -> Callable:
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            try:
+                return func(*args, **kwargs)
+            finally:
+                event.set()
+
+        return wrapper
+
+    return decorator
 
 
 def _find_hdr_tags(*args):

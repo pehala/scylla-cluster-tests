@@ -11,6 +11,7 @@
 #
 # Copyright (c) 2022 ScyllaDB
 
+import json
 import logging
 from typing import Literal
 
@@ -25,6 +26,14 @@ LOGGER = logging.getLogger(__name__)
 class CompactionManagerClient(RemoteCurlClient):
     def __init__(self, node: BaseNode):
         super().__init__(host="localhost:10000", endpoint="compaction_manager", node=node)
+
+    def get_compactions(self) -> list[dict]:
+        """Return the compaction tasks of the node, running or waiting to run.
+
+        Each task is a dict with at least ``task_type`` (e.g. ``COMPACTION``, ``SCRUB``), ``ks`` and ``cf``.
+        """
+        result = self.run_remoter_curl(method="GET", path="compactions", params=None, fail_on_http_error=True)
+        return json.loads(result.stdout)
 
     def stop_compaction(self, compaction_type: Literal["reshape"]) -> Result:
         """Stops compaction using Scylla Rest API."""

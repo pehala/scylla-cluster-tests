@@ -1,10 +1,12 @@
 import logging
+import threading
 import time
 from typing import Callable, NamedTuple, Optional, Union
 
 from fabric.runners import Result
 
 from sdcm.cluster import BaseCluster, BaseNode, BaseScyllaCluster
+from sdcm.rest.compaction_manager_client import CompactionManagerClient
 from sdcm.rest.storage_service_client import StorageServiceClient
 
 LOGGER = logging.getLogger(__name__)
@@ -41,6 +43,7 @@ class CompactionOps:
         self.cluster = cluster
         self.node = node if node and not node._is_zero_token_node else self.cluster.data_nodes[0]
         self.storage_service_client = StorageServiceClient(node=self.node)
+        self.compaction_manager_client = CompactionManagerClient(node=self.node)
 
     def trigger_major_compaction(self, keyspace: str = "keyspace1", cf: str = "standard1") -> Result:
         return self.storage_service_client.compact_ks_cf(keyspace=keyspace, cf=cf)
@@ -50,7 +53,7 @@ class CompactionOps:
     ) -> Result:
         params = {"keyspace": keyspace, "cf": cf, "scrub_mode": scrub_mode}
 
-        return self.storage_service_client.scrub_ks_cf(**params)
+        return self.storage_service_client.scrub_ks_cf(**params, fail_on_http_error=True)
 
     def trigger_validation_compaction(self, keyspace: str = "keyspace1", cf: str = "standard1") -> Result:
         return self.storage_service_client.scrub_ks_cf(keyspace=keyspace, cf=cf, scrub_mode=self.SCRUB_MODES.VALIDATE)
@@ -115,6 +118,39 @@ class CompactionOps:
                     return func_return
 
         raise TimeoutError(f"'{watch_for}' was not logged by {node.name} within {timeout}s")
+
+    def stop_on_compaction_running(
+        self,
+        compaction_type: str,
+        keyspace: str,
+        cf: str,
+        timeout: int,
+        stop_func: Callable,
+        trigger_done: threading.Event,
+        poll_interval: float = 1,
+    ) -> Result | None:
+        """Poll the node's compaction tasks, call ``stop_func`` once a ``compaction_type`` task of ``keyspace.cf``
+        shows up and return its result.
+
+        Returns None when the trigger is done (``trigger_done`` is set) and the poll that follows finds no
+        such task: the compaction ended before it could be stopped.
+        Raises TimeoutError when neither happens within ``timeout`` seconds.
+        """
+        keyspace, cf = keyspace.strip('"'), cf.strip('"')
+        start_time = time.time()
+        while time.time() - start_time < timeout:
+            trigger_was_done = trigger_done.is_set()
+            for task in self.compaction_manager_client.get_compactions():
+                if (task["task_type"], task["ks"], task["cf"]) == (compaction_type, keyspace, cf):
+                    LOGGER.info("%s compaction of %s.%s is running, stopping it", compaction_type, keyspace, cf)
+                    return stop_func()
+            if trigger_was_done:
+                return None
+            time.sleep(poll_interval)
+
+        raise TimeoutError(
+            f"No {compaction_type} compaction of {keyspace}.{cf} ran on {self.node.name} within {timeout}s"
+        )
 
 
 class StartStopCompactionArgs(NamedTuple):

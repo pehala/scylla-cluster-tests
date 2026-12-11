@@ -1,7 +1,7 @@
 """Tests for sdcm.nemesis.monkey.compaction module."""
 
 from contextlib import nullcontext
-from unittest.mock import MagicMock, call, patch
+from unittest.mock import ANY, MagicMock, call, patch
 
 import pytest
 
@@ -13,6 +13,7 @@ from sdcm.nemesis.monkey.compaction import (
     StartStopScrubCompaction,
     StartStopValidationCompaction,
 )
+from sdcm.rest.remote_curl_client import ScyllaApiException
 
 MODULE = "sdcm.nemesis.monkey.compaction"
 COMMON_MODULE = "sdcm.nemesis.utils.common"
@@ -55,44 +56,33 @@ def mock_clear():
 
 
 @pytest.mark.parametrize(
-    ("monkey_class", "trigger", "trigger_kwargs", "watch_for", "stop", "scrubbed_tables"),
+    ("monkey_class", "trigger", "watch_for", "stop", "clears_snapshots"),
     [
         pytest.param(
             StartStopMajorCompaction,
             "trigger_major_compaction",
-            {"keyspace": "ks1", "cf": "tbl1"},
             "User initiated compaction started on behalf of",
             "stop_major_compaction",
-            [],
+            False,
             id="major",
-        ),
-        pytest.param(
-            StartStopScrubCompaction,
-            "trigger_scrub_compaction",
-            {"keyspace": "ks1", "cf": "tbl1"},
-            "Scrubbing",
-            "stop_scrub_compaction",
-            [("ks1", "tbl1")],
-            id="scrub",
         ),
         pytest.param(
             StartStopValidationCompaction,
             "trigger_validation_compaction",
-            {"keyspace": "ks1", "cf": "tbl1"},
             "Scrubbing ",
             "stop_validation_compaction",
-            [("ks1", "tbl1")],
+            True,
             id="validation",
         ),
     ],
 )
-def test_start_stop_compaction(
-    runner, compaction_ops, mock_clear, monkey_class, trigger, trigger_kwargs, watch_for, stop, scrubbed_tables
+def test_start_stop_compaction_seen_in_log(
+    runner, compaction_ops, mock_clear, monkey_class, trigger, watch_for, stop, clears_snapshots
 ):
-    """Each nemesis starts its own compaction type, stops it once it is logged, and clears the scrub snapshots."""
+    """The major and validation nemeses start their compaction, stop it once it is logged, and clear the scrub snapshots."""
     monkey_class(runner).disrupt()
 
-    getattr(compaction_ops, trigger).assert_called_once_with(**trigger_kwargs)
+    getattr(compaction_ops, trigger).assert_called_once_with(keyspace="ks1", cf="tbl1")
     compaction_ops.stop_on_user_compaction_logged.assert_called_once_with(
         node=runner.target_node,
         mark=runner.target_node.mark_log.return_value,
@@ -100,7 +90,30 @@ def test_start_stop_compaction(
         timeout=360,
         stop_func=getattr(compaction_ops, stop),
     )
-    assert mock_clear.call_args_list == [call([runner.target_node], "pre-scrub-", *table) for table in scrubbed_tables]
+    if clears_snapshots:
+        mock_clear.assert_called_once_with([runner.target_node], "pre-scrub-", "ks1", "tbl1")
+    else:
+        mock_clear.assert_not_called()
+
+
+def test_start_stop_scrub_compaction(runner, compaction_ops, mock_clear):
+    """The scrub nemesis starts a scrub of the picked table, stops it once the node runs it, and clears its snapshot.
+
+    Scylla logs the start of a scrub at debug level only, so it is found in the node's compaction tasks.
+    """
+    StartStopScrubCompaction(runner).disrupt()
+
+    compaction_ops.trigger_scrub_compaction.assert_called_once_with(keyspace="ks1", cf="tbl1")
+    compaction_ops.stop_on_compaction_running.assert_called_once_with(
+        compaction_type="SCRUB",
+        keyspace="ks1",
+        cf="tbl1",
+        timeout=360,
+        stop_func=compaction_ops.stop_scrub_compaction,
+        trigger_done=ANY,
+    )
+    assert compaction_ops.stop_on_compaction_running.call_args.kwargs["trigger_done"].is_set()
+    mock_clear.assert_called_once_with([runner.target_node], "pre-scrub-", "ks1", "tbl1")
 
 
 @pytest.mark.parametrize(
@@ -120,6 +133,26 @@ def test_start_stop_compaction_failures(runner, compaction_ops, failing_call, ex
 
     with expectation:
         StartStopMajorCompaction(runner).disrupt()
+
+
+@pytest.mark.parametrize(
+    ("trigger_error", "expectation"),
+    [
+        pytest.param(None, nullcontext(), id="compaction-ended-first-passes"),
+        pytest.param(
+            ScyllaApiException("HTTP 500"),
+            pytest.raises(WatcherCallableException, match="No compaction was stopped and its trigger failed"),
+            id="rejected-compaction-fails-the-nemesis",
+        ),
+    ],
+)
+def test_start_stop_compaction_nothing_to_stop(runner, compaction_ops, trigger_error, expectation):
+    """With no running compaction to stop, the nemesis passes if the trigger succeeded and fails if it failed."""
+    compaction_ops.stop_on_compaction_running.return_value = None
+    compaction_ops.trigger_scrub_compaction.side_effect = trigger_error
+
+    with expectation:
+        StartStopScrubCompaction(runner).disrupt()
 
 
 def test_start_stop_compaction_unsupported_without_tables(runner, compaction_ops):

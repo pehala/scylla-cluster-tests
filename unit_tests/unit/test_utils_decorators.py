@@ -1,4 +1,6 @@
 import json
+import threading
+from contextlib import nullcontext
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -11,6 +13,7 @@ from sdcm.utils.decorators import (
     _find_hdr_tags,
     critical_on_capacity_issues,
     latency_calculator_decorator,
+    set_event_when_done,
     skip_on_capacity_issues,
 )
 
@@ -327,3 +330,22 @@ def test_latency_calculator_decorator_with_monitoring_set(tmp_path):
     assert cycle["Scylla P99_read - node-1"] == 1.5
     assert len(cycle["screenshots"]) == 1
     assert tester.monitors.screenshot_requests
+
+
+@pytest.mark.parametrize(
+    ("side_effect", "expectation"),
+    [
+        pytest.param(None, nullcontext(), id="returned"),
+        pytest.param(ValueError("failed"), pytest.raises(ValueError, match="failed"), id="raised"),
+    ],
+)
+def test_set_event_when_done(side_effect, expectation):
+    """The event is set once the decorated function returns or raises, and its result or exception passes through."""
+    event = threading.Event()
+    func = MagicMock(return_value="done", side_effect=side_effect)
+
+    with expectation:
+        assert set_event_when_done(event)(func)("arg", key="value") == "done"
+
+    func.assert_called_once_with("arg", key="value")
+    assert event.is_set()
