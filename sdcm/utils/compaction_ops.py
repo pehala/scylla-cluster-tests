@@ -89,19 +89,32 @@ class CompactionOps:
     def stop_on_user_compaction_logged(
         node: BaseNode, watch_for: str, timeout: int, stop_func: Callable, mark: Optional[int] = None
     ) -> Result:
+        """Follow the node's system log from ``mark``, call ``stop_func`` once a line contains ``watch_for``
+        and return its result.
+
+        Raises TimeoutError when no complete log line contains ``watch_for`` within ``timeout`` seconds.
+        """
         LOGGER.info("Starting to watch for user compaction logged...")
         start_time = time.time()
         with open(node.system_log, encoding="utf-8") as log_file:
             if mark:
                 log_file.seek(mark)
 
+            pending_line = ""
             while time.time() - start_time < timeout:
-                line = log_file.readline()
+                pending_line += log_file.readline()
+                if not pending_line.endswith("\n"):
+                    # end of the log, or a line still being written: wait for Scylla to log more
+                    time.sleep(0.5)
+                    continue
+                line, pending_line = pending_line, ""
 
                 if watch_for in line:
                     func_return = stop_func()
                     LOGGER.info("Grepped expression found: %s in log line %s", watch_for, line)
                     return func_return
+
+        raise TimeoutError(f"'{watch_for}' was not logged by {node.name} within {timeout}s")
 
 
 class StartStopCompactionArgs(NamedTuple):
