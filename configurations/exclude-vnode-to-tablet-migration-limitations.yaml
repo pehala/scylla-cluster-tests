@@ -22,36 +22,38 @@
 # would only skip, so they are not listed.
 # Add a nemesis to the list once its feature is supported.
 
-nemesis_class_name: 'SisyphusMonkey'
-nemesis_selector: |-
-  (
-  # Altering properties of existing tables (doc)
-  AddDropColumnMonkey
-  or ModifyTableBloomFilterFpChanceMonkey
-  or ModifyTableCachingMonkey
-  or ModifyTableCommentMonkey
-  or ModifyTableCompressionMonkey
-  or ModifyTableCrcCheckChanceMonkey
-  or ModifyTableDclocalReadRepairChanceMonkey
-  or ModifyTableDefaultTimeToLiveMonkey
-  or ModifyTableGcGraceTimeMonkey
-  or ModifyTableMaxIndexIntervalMonkey
-  or ModifyTableMemtableFlushPeriodInMsMonkey
-  or ModifyTableMinIndexIntervalMonkey
-  or ModifyTableReadRepairChanceMonkey
-  or ModifyTableSpeculativeRetryMonkey
-  # Data operations
-  or LoadAndStreamMonkey
-  or RefreshBigMonkey
-  or RefreshMonkey
-  # Compaction and cleanup
-  or MajorCompactionMonkey
-  or NodeToolCleanupMonkey
-  or StartStopMajorCompaction
-  or StartStopValidationCompaction
-  # Other nemeses that keep every node up
-  or RejectNodeExporterNetworkMonkey
-  or RejectThriftNetworkMonkey
-  or SslHotReloadingNemesis
-  or TopPartitions
-  )
+nemesis:
+  selector: |-
+    (
+    # Altering properties of existing tables (doc)
+    AddDropColumnMonkey
+    or ModifyTableBloomFilterFpChanceMonkey
+    or ModifyTableCachingMonkey
+    or ModifyTableCommentMonkey
+    or ModifyTableCompressionMonkey
+    or ModifyTableCrcCheckChanceMonkey
+    or ModifyTableDclocalReadRepairChanceMonkey
+    or ModifyTableDefaultTimeToLiveMonkey
+    or ModifyTableGcGraceTimeMonkey
+    or ModifyTableMaxIndexIntervalMonkey
+    or ModifyTableMemtableFlushPeriodInMsMonkey
+    or ModifyTableMinIndexIntervalMonkey
+    or ModifyTableReadRepairChanceMonkey
+    or ModifyTableSpeculativeRetryMonkey
+    # Data operations
+    or LoadAndStreamMonkey
+    or RefreshBigMonkey
+    or RefreshMonkey
+    # Compaction and cleanup
+    or MajorCompactionMonkey
+    or NodeToolCleanupMonkey
+    or StartStopMajorCompaction
+    or StartStopValidationCompaction
+    # Other nemeses that keep every node up
+    or RejectNodeExporterNetworkMonkey
+    or RejectThriftNetworkMonkey
+    or SslHotReloadingNemesis
+    or TopPartitions
+    )
+  runners:
+    - SisyphusMonkey: {}
