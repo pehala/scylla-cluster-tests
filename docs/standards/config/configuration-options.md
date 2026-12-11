@@ -18,7 +18,7 @@ hook then updates `docs/configuration_options.md` and the group pages in
 
 A nemesis can rewrite a setting that a test case pins, as with the compaction
 strategy, the compression, or a `scylla.yaml` option. Exclude that nemesis by
-name in `nemesis_selector`. Otherwise the nemesis undoes the setting during
+name in `nemesis.selector`. Otherwise the nemesis undoes the setting during
 the run.
 
 Sources: the former `.github/copilot-instructions.md` section Configuration Changes,
