@@ -13,7 +13,6 @@
 
 import queue
 import time
-from multiprocessing import Queue
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -49,7 +48,6 @@ def test_config_fixture():
     config = TestConfig()
     config.set_decoding_queue()
     config.BACKTRACE_DECODING = True
-    config.DECODING_QUEUE = Queue()
     return config
 
 

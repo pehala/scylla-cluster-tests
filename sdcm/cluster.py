@@ -2652,8 +2652,9 @@ class BaseNode(AutoSshContainerMixin):
                     event.backtrace = decoded
             except queue.Empty:
                 # each decoder stops on its own termination_event, the queue is shared by all monitors.
-                # only a timed-out get() proves the queue is drained, empty() lags put() on a multiprocessing queue
-                if self.termination_event.is_set():
+                # a multiprocessing queue's feeder thread delivers put() items late, so get() can time out with
+                # items still buffered; qsize() counts them from the moment put() returns.
+                if self.termination_event.is_set() and not self.test_config.DECODING_QUEUE.qsize():
                     break
             except Exception as details:  # noqa: BLE001
                 self.log.error("failed to decode backtrace %s", details)
