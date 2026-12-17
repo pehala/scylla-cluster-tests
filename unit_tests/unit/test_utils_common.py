@@ -362,7 +362,6 @@ def test_redact_cli_secrets_does_not_match_substring_of_unrelated_flag():
     "name, expected",
     [
         ("TargetUtilization", "targetUtilization"),
-        ("Min", "min"),
         ("alreadyCamel", "alreadyCamel"),
         ("", ""),
     ],

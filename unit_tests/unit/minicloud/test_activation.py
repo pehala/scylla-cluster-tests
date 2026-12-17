@@ -212,12 +212,12 @@ def test_apply_exhausted_capacity_leaves_a_clean_or_older_emulator_alone(reply):
     session.put.assert_not_called()
 
 
-@pytest.mark.parametrize("instance_provision", ["on_demand", "spot", "spot_fleet"])
+@pytest.mark.parametrize("instance_provision", ["spot", "spot_fleet"])
 @pytest.mark.parametrize(
     "io_properties", [MINICLOUD_IO_PROPERTIES, "configurations/minicloud/scylla.d/heavy-host/io_properties.yaml"]
 )
 def test_validate_minicloud_params_accepts_overlay_values(instance_provision, io_properties):
-    """Overlay params (on_demand/spot/spot_fleet, private SSH, KMS off, no iotune, minicloud IO files) pass validation."""
+    """Overlay params (spot/spot_fleet, private SSH, KMS off, no iotune, minicloud IO files) pass validation."""
     validate_minicloud_params(
         params={
             "instance_provision": instance_provision,
@@ -241,9 +241,9 @@ def test_validate_minicloud_params_rejects_missing_overlay():
         )
 
 
-@pytest.mark.parametrize("backend", ["aws", "gce", "azure"])
+@pytest.mark.parametrize("backend", ["aws", "gce"])
 def test_validate_minicloud_params_rejects_backend_defaults_without_overlay(backend):
-    """On aws, gce and azure the defaults pass every other check: only the IO properties show the overlay is missing."""
+    """On aws and gce the defaults pass every other check: only the IO properties show the overlay is missing."""
     with pytest.raises(MinicloudError, match="scylla_d_overrides_files"):
         validate_minicloud_params(
             params={

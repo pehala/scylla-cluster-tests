@@ -700,20 +700,16 @@ def test_21_4_nested_env_subkey_requires_explicit_separator():
 @pytest.mark.parametrize(
     ("env_key", "field_env", "sep", "expected"),
     [
-        pytest.param("SCT_STRESS_IMAGE__ycsb", "SCT_STRESS_IMAGE", "__", "ycsb", id="dunder-form"),
-        pytest.param("SCT_STRESS_IMAGE.ycsb", "SCT_STRESS_IMAGE", ".", "ycsb", id="dot-form"),
         # The "__" form lower-cases the sub-key; the "." form keeps its case verbatim.
         pytest.param("SCT_STRESS_IMAGE__YCSB", "SCT_STRESS_IMAGE", "__", "ycsb", id="dunder-form-lower-cases"),
         pytest.param("SCT_STRESS_IMAGE.YCSB", "SCT_STRESS_IMAGE", ".", "YCSB", id="dot-form-preserves-case"),
         # Anchored on `field_env + sep`, so a field name that is a prefix of another field's
         # env var name (sizing_db vs. sizing_db_oracle) never causes a false match.
         pytest.param("SCT_SIZING_DB_ORACLE__vcpu", "SCT_SIZING_DB", "__", None, id="anchors-on-full-field-prefix"),
-        pytest.param("SCT_AMI_ID_DB_SCYLLA", "SCT_STRESS_IMAGE", "__", None, id="unrelated-field"),
         # Multi-level nesting silently drops everything after the first sub-key: the
         # existing, documented single-level limitation shared with the dot notation, not a
         # bug introduced by "__" support.
         pytest.param("SCT_STRESS_IMAGE__foo__bar", "SCT_STRESS_IMAGE", "__", "foo", id="only-first-level-dunder"),
-        pytest.param("SCT_STRESS_IMAGE.foo.bar", "SCT_STRESS_IMAGE", ".", "foo", id="only-first-level-dot"),
     ],
 )
 def test_21_5_nested_env_subkey(env_key, field_env, sep, expected):

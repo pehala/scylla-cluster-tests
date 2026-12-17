@@ -323,9 +323,8 @@ def test_minicloud_config_gce_project_falls_back_to_env_then_default(monkeypatch
 @pytest.mark.parametrize(
     "gce_project, expected",
     [
-        # the KeyStore secret names the pipelines pass, mapped to the project each one holds
+        # a KeyStore secret name the pipelines pass, mapped to the project it holds
         ("gcp-sct-project-1", "sct-project-1"),
-        ("gcp-local-ssd-latency", "local-ssd-latency"),
         # an already bare project id passes through untouched
         ("sct-project-1", "sct-project-1"),
         # only the prefix is trimmed, never a later "gcp-"

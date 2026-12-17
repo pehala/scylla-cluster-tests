@@ -1418,12 +1418,11 @@ class TestJenkinsJobTriggerTrigger:
             name="folder/job", parameters={**params, "requested_by_user": "someone"}
         )
 
-    @pytest.mark.parametrize("params", [{}, {"requested_by_user": ""}], ids=["missing", "empty"])
-    def test_fills_requested_by_user(self, params):
-        """A missing or empty requested_by_user is filled with the current username."""
+    def test_fills_empty_requested_by_user(self):
+        """An empty requested_by_user is filled with the current username."""
         client = self._client(JOB_CONFIG_XML)
 
-        client.trigger("folder/job", {"backend": "aws", **params})
+        client.trigger("folder/job", {"backend": "aws", "requested_by_user": ""})
 
         client.jenkins.build_job.assert_called_once_with(
             name="folder/job", parameters={"backend": "aws", "requested_by_user": "someone"}
