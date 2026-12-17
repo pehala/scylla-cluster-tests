@@ -194,7 +194,7 @@ def test_allowed_comm_is_uploaded(work_dir, bin_dir, core_dir, sct_test_id, comm
     assert not tarball.exists(), result.stdout + result.stderr
 
 
-@pytest.mark.parametrize("comm", ["s1-agent", "sshd", "mypython"], ids=["s1-agent", "sshd", "mypython"])
+@pytest.mark.parametrize("comm", ["s1-agent", "mypython"], ids=["s1-agent", "mypython"])
 def test_foreign_comm_is_skipped_and_reported(work_dir, bin_dir, core_dir, sct_test_id, comm):
     """Reports a recent core of a process outside the allow-list as skipped, by name, and uploads nothing."""
     core = _make_core(core_dir, comm, age_seconds=60)

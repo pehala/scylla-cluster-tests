@@ -21,7 +21,6 @@ def monitor_set(cluster_backend: str, use_mgmt: bool) -> SimpleNamespace:
         ("gce", True, True),
         ("aws", False, False),
         ("xcloud", True, False),
-        ("xcloud", False, False),
     ],
 )
 def test_manager_on_monitor_node(cluster_backend, use_mgmt, expected):

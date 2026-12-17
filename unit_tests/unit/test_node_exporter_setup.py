@@ -144,7 +144,7 @@ def run_probe(tmp_path):
     ],
 )
 def test_probe_finds_an_exporter_at_the_address_prometheus_scrapes(run_probe, listening, exporters, expected):
-    """An exporter bound to loopback doesn't answer at the scrape address, so it isn't reused."""
+    """The probe reuses an exporter that answers at the scrape address, else takes the first free port from 9100."""
     assert run_probe("10.0.0.7", listening=listening, exporters=exporters) == expected
 
 

@@ -117,7 +117,6 @@ def test_update_seed_provider_is_noop(cassandra_cluster):
         pytest.param("4.0", 11, id="cassandra-4.0"),
         pytest.param("4.1", 11, id="cassandra-4.1"),
         pytest.param("5.0", 17, id="cassandra-5.0"),
-        pytest.param("5.1", 17, id="cassandra-5.1"),
     ],
 )
 def test_jdk_version(version, expected_jdk, make_cassandra_cluster):

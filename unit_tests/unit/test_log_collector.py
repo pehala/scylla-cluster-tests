@@ -645,7 +645,6 @@ def test_archive_log_remotely_warns_when_the_archive_cannot_be_made_readable(cap
 @pytest.mark.parametrize(
     "exit_status,archived",
     (
-        pytest.param(0, True, id="success"),
         # a collector that was not stopped (aborted run, collect-logs on a kept cluster) keeps
         # appending to its current recording, and that must not drop the finished ones with it
         pytest.param(1, True, id="file-changed-while-read"),

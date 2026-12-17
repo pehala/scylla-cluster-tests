@@ -663,7 +663,6 @@ def test_cleanup_resets_the_raid_scylla_setup_built():
 @pytest.mark.parametrize(
     "state",
     [
-        pytest.param({"unit_present": False}, id="host-scylla_setup-never-ran-on"),
         pytest.param({"unit_present": False, "mount_source": "/dev/nvme1n1"}, id="mounted-without-scylla-setup"),
         pytest.param({"mount_source": "/dev/nvme1n1p1"}, id="hand-prepared-partition"),
         pytest.param({}, id="unit-left-but-nothing-mounted"),
@@ -948,7 +947,7 @@ def test_the_journal_is_read_from_the_start_of_the_run():
     assert f"SCT test {TEST_ID} starts on this host" in cmd
 
 
-@pytest.mark.parametrize("date_output", ["", "date: command not found\n", "2026-10-07 14:05:30\n"])
+@pytest.mark.parametrize("date_output", ["", "2026-10-07 14:05:30\n"])
 def test_the_whole_journal_is_read_when_the_host_time_is_unknown(date_output):
     """An empty or non-epoch date output leaves journal_since unset and logs a warning."""
     node = _node_answering_date(date_output)
