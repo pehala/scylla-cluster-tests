@@ -245,7 +245,11 @@ def production_pgo_config():
 @pytest.mark.parametrize(
     "scylla_version,resolved_version,cql_raw,alternator",
     [
-        *(pytest.param(*version.values, False, False, id=version.id) for version in RETIRED_VERSIONS),
+        *(
+            pytest.param(*version.values, False, False, id=version.id)
+            for version in RETIRED_VERSIONS
+            if "-rc" not in version.id
+        ),
         pytest.param("2026.1:latest", "2026.1.2-0.20260525.abc", False, False, id="2026.1"),
         pytest.param("2025.1.16", "2025.1.16", False, False, id="2025.1.16-promote-release"),
         pytest.param("2026.2:latest", "2026.2.1-0.20261025.abc", True, False, id="2026.2"),

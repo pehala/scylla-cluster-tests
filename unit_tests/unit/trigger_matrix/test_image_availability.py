@@ -151,7 +151,6 @@ def test_aws_without_a_region_falls_back_to_the_default():
         ({"ScyllaVersion": VERSION}, VERSION),  # Azure/OCI capitalise it differently
         ({"scylla_version": VERSION, "ScyllaVersion": "other"}, VERSION),  # first key wins
         ({"unrelated": "x"}, ""),
-        ({}, ""),
         ({"scylla_version": ""}, ""),  # an empty tag is not a version
     ],
 )

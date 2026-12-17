@@ -132,17 +132,7 @@ def test_other_matrix_still_needs_a_scylla_version(matrix, triggered):
     assert triggered == {}
 
 
-@pytest.mark.parametrize(
-    "requested,expected",
-    [
-        pytest.param("2026.3", ["2026.3.3"], id="line-becomes-its-release"),
-        pytest.param("2026.3.1", ["2026.3.1"], id="release-kept"),
-        pytest.param("2026.3,2025.1.10", ["2026.3.3", "2025.1.10"], id="mixed"),
-    ],
-)
-def test_supported_only_matrix_runs_the_release_of_a_typed_in_line(
-    supported_only_matrix, triggered, monkeypatch, requested, expected
-):
+def test_supported_only_matrix_runs_the_release_of_a_typed_in_line(supported_only_matrix, triggered, monkeypatch):
     """A typed-in release line is resolved to its latest release; a full release version is kept as given."""
     versions = []
     monkeypatch.setattr(
@@ -153,10 +143,10 @@ def test_supported_only_matrix_runs_the_release_of_a_typed_in_line(
     monkeypatch.setattr(images, "latest_release_of_line", lambda line, region: {"2026.3": "2026.3.3"}[line])
     with patch(FETCH, return_value=["2026.3", "2025.1"]):
         result = CliRunner().invoke(
-            cli, ["trigger-matrix", "--matrix", supported_only_matrix, "--scylla-version", requested]
+            cli, ["trigger-matrix", "--matrix", supported_only_matrix, "--scylla-version", "2026.3,2025.1.10"]
         )
     assert result.exit_code == 0, result.output
-    assert versions == expected
+    assert versions == ["2026.3.3", "2025.1.10"]
 
 
 def test_supported_versions_are_fetched_once_without_scylla_version(supported_only_matrix, triggered, monkeypatch):

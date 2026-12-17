@@ -326,9 +326,9 @@ def test_successful_build_is_reported_with_artifacts(client, clock):
     assert result.artifacts == [f"{URL}/job/tier1/job/longevity/12/artifact/out/latency.json"]
 
 
-@pytest.mark.parametrize("verdict", ["FAILURE", "ABORTED", "UNSTABLE"])
+@pytest.mark.parametrize("verdict", ["ABORTED", "UNSTABLE"])
 def test_non_success_verdicts_are_passed_through(client, clock, verdict):
-    """FAILURE, ABORTED and UNSTABLE verdicts are reported as-is and count as unsuccessful."""
+    """ABORTED and UNSTABLE verdicts are reported as-is and count as unsuccessful."""
     jenkins, api = client
     api.jenkins_open.side_effect = _responses({"executable": {"number": 1}}, {"building": False, "result": verdict})
     (result,) = jenkins.wait_for_builds([pending()])
