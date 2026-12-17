@@ -16,15 +16,13 @@ from unittest.mock import MagicMock
 
 import pytest
 import requests
-from cassandra.auth import PlainTextAuthProvider
-from cassandra.cluster import Cluster
 
 from sdcm.utils import alternator
 from sdcm.utils.decorators import timeout
-from sdcm.utils.docker_utils import running_in_docker
 from sdcm.ycsb_thread import YcsbStressThread
 from unit_tests.integration.conftest import require_stress_results
 from unit_tests.lib.alternator_utils import ALTERNATOR_PORT
+from unit_tests.lib.docker_access import container_endpoint, cql_cluster
 from unit_tests.lib.dummy_remote import LocalLoaderSetDummy
 
 pytestmark = [
@@ -51,12 +49,8 @@ def fixture_alternator_api(params):
     )
 
     def create_endpoint_url(node):
-        if running_in_docker():
-            endpoint_url = f"http://{node.internal_ip_address}:{ALTERNATOR_PORT}"
-        else:
-            address = node.get_port(f"{ALTERNATOR_PORT}")
-            endpoint_url = f"http://{address}"
-        return endpoint_url
+        host, port = container_endpoint(node, ALTERNATOR_PORT)
+        return f"http://{host}:{port}"
 
     alternator_api = alternator.api.Alternator(sct_params=params)
 
@@ -68,15 +62,7 @@ def fixture_alternator_api(params):
 @pytest.fixture(scope="function", name="cql_driver")
 def fixture_cql_driver(docker_scylla):
     """Return a CQL driver Cluster for docker_scylla, authenticating as cassandra."""
-    if running_in_docker():
-        address = f"{docker_scylla.internal_ip_address}:9042"
-    else:
-        address = docker_scylla.get_port("9042")
-    node_ip, port = address.split(":")
-    port = int(port)
-    return Cluster(
-        [node_ip], port=port, auth_provider=PlainTextAuthProvider(username="cassandra", password="cassandra")
-    )
+    return cql_cluster(docker_scylla)
 
 
 @pytest.fixture(scope="function")

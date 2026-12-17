@@ -16,12 +16,10 @@ from pathlib import Path
 from time import sleep, time
 
 import pytest
-from cassandra.auth import PlainTextAuthProvider
-from cassandra.cluster import Cluster
 
 from sdcm.gemini_thread import GeminiStressThread
-from sdcm.utils.docker_utils import running_in_docker
 from unit_tests.integration.conftest import configure_scylla_node
+from unit_tests.lib.docker_access import cql_cluster
 from unit_tests.lib.dummy_remote import LocalLoaderSetDummy
 from unit_tests.lib.fake_cluster import DummyDbCluster
 
@@ -56,16 +54,7 @@ def fixture_docker_scylla_oracle(params):
 @pytest.fixture(name="cql_session")
 def fixture_cql_session(docker_scylla):
     """Yield an open CQL session connected to ``docker_scylla``, then shut it down."""
-    if running_in_docker():
-        address = f"{docker_scylla.internal_ip_address}:9042"
-    else:
-        address = docker_scylla.get_port("9042")
-    node_ip, port = address.split(":")
-    cluster = Cluster(
-        [node_ip],
-        port=int(port),
-        auth_provider=PlainTextAuthProvider(username="cassandra", password="cassandra"),
-    )
+    cluster = cql_cluster(docker_scylla)
     session = cluster.connect()
     try:
         yield session

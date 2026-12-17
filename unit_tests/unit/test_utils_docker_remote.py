@@ -6,7 +6,7 @@ full copy of the payload into the /tmp of the node hosting the container -- a lo
 cloud backends, the machine running the test on the docker one.
 """
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 from invoke.exceptions import UnexpectedExit
@@ -291,6 +291,59 @@ def test_tool_memory_limit_is_last_in_docker_run(limited_loader_node):
     limited_loader_node.remoter.run.assert_called_once_with(
         " docker run --memory=2g --memory-swap=2g  --memory=512m --memory-swap=512m --label TestId=dummy-test-id -d  "
         "scylladb/cassandra-stress:4.2.0 tail -f /dev/null",
+        verbose=True,
+        retry=3,
+    )
+
+
+# --------------------------------------------------------------------------------------------------
+# sudo for the docker commands
+# --------------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def container_host_node():
+    """Factory for a mock node hosting containers, with the given container markers.
+
+    dockerenv says whether '/.dockerenv' exists, cgroup is what '/proc/self/cgroup' holds, and container_env is
+    what 'echo $container' prints, 'podman' inside podman.
+    """
+
+    def build(dockerenv, cgroup, container_env):
+        node = MagicMock()
+        node.parent_cluster.params = {}
+        node.test_config.test_id.return_value = "dummy-test-id"
+        answers = {
+            "test -e /.dockerenv": MagicMock(ok=dockerenv, stdout=""),
+            "cat /proc/self/cgroup": MagicMock(ok=True, stdout=cgroup),
+            "echo $container": MagicMock(ok=True, stdout=f"{container_env}\n"),
+        }
+        node.remoter.run.side_effect = lambda cmd, *_args, **_kwargs: answers.get(
+            cmd, MagicMock(ok=True, stdout="dummy-container-id\n")
+        )
+        return node
+
+    with patch("sdcm.cluster.BaseNode.__init__", return_value=None):
+        yield build
+
+
+@pytest.mark.parametrize(
+    ("dockerenv", "cgroup", "container_env", "sudo"),
+    [
+        pytest.param(False, "0::/user.slice/user-1000.slice\n", "", "", id="host"),
+        pytest.param(True, "0::/\n", "", "sudo ", id="dockerenv"),
+        pytest.param(False, "12:pids:/docker/0123abcd\n", "", "sudo ", id="docker-cgroup"),
+        pytest.param(True, "0::/\n", "podman", "", id="podman"),
+    ],
+)
+def test_docker_run_uses_sudo_only_inside_docker(container_host_node, dockerenv, cgroup, container_env, sudo):
+    """'docker run' goes through sudo when the container host is itself a docker container, outside podman."""
+    node = container_host_node(dockerenv, cgroup, container_env)
+
+    RemoteDocker(node, "scylladb/scylla-bench:1.3.3")
+
+    assert node.remoter.run.call_args_list[-1] == call(
+        f"{sudo} docker run  --label TestId=dummy-test-id -d  scylladb/scylla-bench:1.3.3 tail -f /dev/null",
         verbose=True,
         retry=3,
     )

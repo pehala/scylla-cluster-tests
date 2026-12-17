@@ -92,8 +92,8 @@ class RemoteDocker(BaseNode):
     @staticmethod
     @cache
     def running_in_docker(node):
-        ok = node.remoter.run("test /.dockerenv", ignore_status=True).ok
-        ok |= "docker" in node.remoter.run("ls /proc/self/cgroup", ignore_status=True).stdout
+        ok = node.remoter.run("test -e /.dockerenv", ignore_status=True).ok
+        ok |= "docker" in node.remoter.run("cat /proc/self/cgroup", ignore_status=True).stdout
         return ok
 
     @staticmethod
