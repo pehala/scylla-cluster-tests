@@ -15,7 +15,9 @@
 import json
 import logging
 import os
+import queue
 import re
+import threading
 from functools import cached_property
 from multiprocessing import Event, Process, Queue
 from typing import Optional
@@ -52,6 +54,8 @@ class DbLogReader(Process):
         "] storage_proxy - Exception when communicating with",
     ]
 
+    PUBLISH_POLL_SECONDS = 0.5
+
     BUILD_ID_REGEX = re.compile(r"build-id\s(.*?)\sstarting\s\.\.\.")
 
     def __init__(
@@ -78,6 +82,8 @@ class DbLogReader(Process):
             self._backtrace_decoding_disable_regex = None
 
         self._terminate_event = Event()
+        self.events_queue = Queue()
+        self.publisher = threading.Thread(target=self.publish_events, name="DbLogReaderPublisher", daemon=True)
         self._last_error: LogEvent | None = None
         self._last_line_no = -1
         self._last_log_position = 0
@@ -111,8 +117,11 @@ class DbLogReader(Process):
 
         return False
 
-    def _read_and_publish_events(self) -> None:  # noqa: PLR0912
-        """Search for all known patterns listed in `sdcm.sct_events.database.SYSTEM_ERROR_EVENTS'."""
+    def read_events(self) -> None:  # noqa: PLR0912
+        """Search for all known patterns listed in `sdcm.sct_events.database.SYSTEM_ERROR_EVENTS'.
+
+        The events found go to `events_queue', `publish_events()' publishes them from the main process.
+        """
         backtraces = []
         index = 0
 
@@ -216,27 +225,45 @@ class DbLogReader(Process):
             backtraces = list(filter(self.filter_backtraces, backtraces))
 
         for backtrace in backtraces:
-            event = backtrace["event"]
-            if not (self._decoding_queue and event.raw_backtrace):
-                event.publish()
-                continue
+            self.events_queue.put({"event": backtrace["event"], "build_id": self._build_id})
+            backtrace["event"].dont_publish()  # the main process publishes its own copy
 
-            # Check if we should skip decoding for this event type
-            if self._should_skip_decoding(event):
-                event.publish()
-                continue
+    def start(self) -> None:
+        super().start()
+        self.publisher.start()
 
+    def publish_events(self) -> None:
+        """Publish the events found by the reader process, until it exits and its queue is drained.
+
+        Runs in a thread of the main process: only there ContinuousEventsRegistry knows the nemeses running now,
+        the copy in the reader process is frozen at fork.
+        """
+        while True:
+            reader_is_alive = self.is_alive()  # checked before get(): a dead reader adds nothing after an empty get()
             try:
-                self._decoding_queue.put(
-                    {
-                        "node": self._node_name,
-                        "build_id": self._build_id,
-                        "event": event,
-                    }
-                )
+                item = self.events_queue.get(timeout=self.PUBLISH_POLL_SECONDS)
+                self.publish_or_decode(**item)
+            except queue.Empty:
+                if not reader_is_alive:
+                    break
             except Exception:
-                event.publish()
-                raise
+                # one event is lost, the events after it are still published
+                LOGGER.exception("failed to publish an event of node %s", self._node_name)
+
+    def publish_or_decode(self, event: LogEvent, build_id: Optional[str]) -> None:
+        """Label the event with the running nemeses, then publish it or send it to the backtrace decoding."""
+        event.add_subcontext()
+        event.ready_to_publish()
+        if not (self._decoding_queue and event.raw_backtrace) or self._should_skip_decoding(event):
+            event.publish()
+            return
+
+        try:
+            self._decoding_queue.put({"node": self._node_name, "build_id": build_id, "event": event})
+        except Exception:
+            event.publish()
+            raise
+        event.dont_publish()  # the decoding thread publishes its own copy
 
     @raise_event_on_failure
     def run(self):
@@ -252,7 +279,7 @@ class DbLogReader(Process):
         make_threads_be_daemonic_by_default()
         while not self._terminate_event.wait(0.1):
             try:
-                self._read_and_publish_events()
+                self.read_events()
             except (SystemExit, KeyboardInterrupt) as ex:
                 LOGGER.debug("db_log_reader_thread() stopped by %s", ex.__class__.__name__)
             except Exception:

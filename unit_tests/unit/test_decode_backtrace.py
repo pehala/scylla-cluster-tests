@@ -96,7 +96,8 @@ def _run_decode_thread_over_log(monitor_node, db_log_reader):
     """Read the log with the decode thread running, then stop the thread the way teardown does."""
     monitor_node.start_decode_on_monitor_node_thread()
     try:
-        db_log_reader._read_and_publish_events()
+        db_log_reader.read_events()
+        db_log_reader.publish_events()
     finally:
         monitor_node.stop_task_threads()
         monitor_node.wait_till_tasks_threads_are_stopped()
@@ -117,7 +118,8 @@ def test_reactor_stall_not_decoded_when_no_decoding_queue(dummy_node, events_fun
         backtrace_decoding_disable_regex=None,
     )
 
-    db_log_reader._read_and_publish_events()
+    db_log_reader.read_events()
+    db_log_reader.publish_events()
 
     events = events_function_scope.published_events
 

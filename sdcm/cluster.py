@@ -2114,8 +2114,12 @@ class BaseNode(AutoSshContainerMixin):
         await_bucket = []
         if self._spot_monitoring_thread and self._spot_monitoring_thread.is_alive():
             await_bucket.append(self._spot_monitoring_thread)
-        if self._db_log_reader_thread and self._db_log_reader_thread.is_alive():
-            await_bucket.append(self._db_log_reader_thread)
+        if self._db_log_reader_thread:
+            if self._db_log_reader_thread.is_alive():
+                await_bucket.append(self._db_log_reader_thread)
+            # the publisher outlives the reader process until the events already found are published
+            if self._db_log_reader_thread.publisher.is_alive():
+                await_bucket.append(self._db_log_reader_thread.publisher)
         if self._alert_manager and self._alert_manager.is_alive():
             await_bucket.append(self._alert_manager)
         if self._decoding_backtraces_thread and self._decoding_backtraces_thread.is_alive():

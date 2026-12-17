@@ -110,9 +110,11 @@ class TestBaseNode:
                 for line in log_text.splitlines(keepends=True):
                     temp_log.write(line)
                     temp_log.flush()
-                    db_log_reader._read_and_publish_events()
+                    db_log_reader.read_events()
         else:
-            self._db_log_reader._read_and_publish_events()
+            db_log_reader = self._db_log_reader
+            db_log_reader.read_events()
+        db_log_reader.publish_events()
 
     def test_search_system_log(self):
         """Following the sample system log from the start yields all 33 critical errors."""
