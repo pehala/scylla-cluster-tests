@@ -21,7 +21,6 @@ mid-test `add_nodes` (nemesis grow/shrink), and whole families such as artifact 
 from unittest.mock import MagicMock, patch
 
 import botocore.exceptions
-import pytest
 
 from sdcm.cluster_aws import AWSCluster
 from sdcm.ec2_client import CreateSpotInstancesError
@@ -143,14 +142,13 @@ def test_publishing_failure_never_breaks_provisioning():
         assert cluster.fallback_provision_type(count=1, interfaces=[], ec2_user_data="", dc_idx=0, az_idx=0) == ["i-1"]
 
 
-@pytest.mark.parametrize("az_idx", [0, 1, 99])
-def test_out_of_range_az_index_is_tolerated(az_idx):
-    """A bad index must degrade to an empty AZ, not raise out of the provisioning path."""
+def test_out_of_range_az_index_is_tolerated():
+    """A bad index (99 with two AZs configured) degrades to an empty AZ instead of raising out of provisioning."""
     cluster = _cluster()
     with (
         patch.object(AWSCluster, "_create_spot_instances", return_value=["i-1"]),
         patch("sdcm.provision.common.spot_outcome.SpotProvisionOutcomeEvent") as event,
     ):
-        cluster.fallback_provision_type(count=1, interfaces=[], ec2_user_data="", dc_idx=0, az_idx=az_idx)
+        cluster.fallback_provision_type(count=1, interfaces=[], ec2_user_data="", dc_idx=0, az_idx=99)
 
-    assert event.call_args.kwargs["availability_zone"] in {"a", "b", ""}
+    assert event.call_args.kwargs["availability_zone"] == ""

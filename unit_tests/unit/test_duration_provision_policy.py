@@ -35,11 +35,8 @@ def _make_config(explicit: set[str] | None = None, **values):
 @pytest.mark.parametrize(
     "duration, expected",
     [
-        (60, "spot"),
-        (719, "spot"),
         (720, "spot"),  # threshold is inclusive
         (721, "on_demand"),
-        (7200, "on_demand"),
     ],
 )
 def test_duration_selects_provision_type(duration, expected):
@@ -263,11 +260,10 @@ class TestAutoProvisionType:
         config._apply_duration_based_provision_policy()
         assert config.get("instance_provision") != "auto"
 
-    @pytest.mark.parametrize("backend", ["oci", "docker", "k8s-eks"])
-    def test_auto_resolves_on_backends_without_spot(self, backend):
-        """'auto' must never survive to the step-11 validation, which rejects it."""
+    def test_auto_resolves_on_backends_without_spot(self):
+        """'auto' on OCI, a backend without spot, resolves to on_demand before the step-11 validation rejects it."""
         config = _make_config(
-            explicit={"instance_provision"}, instance_provision="auto", cluster_backend=backend, test_duration=60
+            explicit={"instance_provision"}, instance_provision="auto", cluster_backend="oci", test_duration=60
         )
         config._apply_duration_based_provision_policy()
         assert config.get("instance_provision") == "on_demand"

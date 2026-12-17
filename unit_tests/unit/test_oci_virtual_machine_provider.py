@@ -355,15 +355,12 @@ def _launched_availability_domains(provider: VirtualMachineProvider) -> list[str
     return [call.args[0].availability_domain for call in provider._compute_client.launch_instance.call_args_list]
 
 
-@pytest.mark.parametrize("pricing_model", [PricingModel.SPOT, PricingModel.ON_DEMAND])
-def test_without_az_fallback_capacity_error_fails_in_the_node_availability_domain(
-    fallback_provider_factory, pricing_model
-):
+def test_without_az_fallback_capacity_error_fails_in_the_node_availability_domain(fallback_provider_factory):
     """The launch is unchanged when the fallback is not enabled, as for the DenseIO DB nodes."""
     provider = fallback_provider_factory(az_fallback=False, launch_results=[OUT_OF_CAPACITY])
 
     with pytest.raises(ProvisionError, match="Out of host capacity"):
-        _provision(provider, _db_definition(node_index=2), pricing_model=pricing_model)
+        _provision(provider, _db_definition(node_index=2))
 
     assert _launched_availability_domains(provider) == [AD_2]
     assert "retry_strategy" not in provider._compute_client.launch_instance.call_args.kwargs

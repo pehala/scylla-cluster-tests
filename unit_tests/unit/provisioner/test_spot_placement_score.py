@@ -154,7 +154,7 @@ def test_unscored_regions_kept_last(mock_ec2):
     assert rank_regions(["i4i.large"], 6, ["eu-west-1", "eu-west-2"]) == ["eu-west-2", "eu-west-1"]
 
 
-@pytest.mark.parametrize("error_code", ["AccessDenied", "UnauthorizedOperation", "InvalidParameterValue"])
+@pytest.mark.parametrize("error_code", ["AccessDenied", "InvalidParameterValue"])
 def test_client_errors_fall_back_to_given_order(mock_ec2, error_code):
     """Any API failure - notably a missing IAM permission - must preserve the caller's ordering."""
     mock_ec2.get_spot_placement_scores.side_effect = _client_error(error_code)

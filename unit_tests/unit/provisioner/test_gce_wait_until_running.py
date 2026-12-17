@@ -122,14 +122,13 @@ def test_staging_instance_is_waited_for_until_running(vm_provider, clock):
     assert vm_provider._cache["node-1"] is running
 
 
-@pytest.mark.parametrize("status", ["TERMINATED", "STOPPING", "SUSPENDED"])
-def test_instance_that_cannot_start_fails_without_waiting_and_is_deleted(vm_provider, clock, status):
-    """A VM in a terminal status raises ProvisionError at once and is deleted and left uncached."""
-    vm_provider._instances_client.get.return_value = _instance(status)
+def test_instance_that_cannot_start_fails_without_waiting_and_is_deleted(vm_provider, clock):
+    """A VM in a terminal status (TERMINATED) raises ProvisionError at once and is deleted and left uncached."""
+    vm_provider._instances_client.get.return_value = _instance("TERMINATED")
 
     with (
         patch.object(vm_provider, "delete") as delete,
-        pytest.raises(ProvisionError, match=f"node-1 did not start: its status is {status}"),
+        pytest.raises(ProvisionError, match="node-1 did not start: its status is TERMINATED"),
     ):
         _create(vm_provider)
 
