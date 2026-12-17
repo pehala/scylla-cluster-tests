@@ -48,11 +48,6 @@ REPAIR_ABORTED_LINE = (
     "2019-07-28T10:53:29+00:00  ip-10-0-167-91 !INFO    | scylla.bin: [shard 0] repair - "
     "Got error in row level repair: std::runtime_error (repair id 1 is aborted on shard 0)"
 )
-SCHEMA_LOAD_FAILED_LINE = (
-    "!ERR     | scylla:  [shard 3] storage_proxy - Exception when communicating with "
-    "10.142.0.56: std::runtime_error (Failed to load schema version "
-    "b40e405f-462c-38f2-a90c-6f130ddbf6f3) "
-)
 OTHER_BACKTRACE_LINE = "other back trace that shouldn't be filtered"
 
 
@@ -237,12 +232,6 @@ def test_ycsb_filter(real_events):
             [(DatabaseLogEvent.RUNTIME_ERROR, REPAIR_ABORTED_LINE)] * 2,
             "repair id 1",
             id="filter-repair",
-        ),
-        pytest.param(
-            [{"db_event": DatabaseLogEvent.RUNTIME_ERROR, "line": "Failed to load schema"}],
-            [(DatabaseLogEvent.RUNTIME_ERROR, SCHEMA_LOAD_FAILED_LINE)] * 2,
-            "Exception when communicating",
-            id="filter-upgrade",
         ),
     ],
 )

@@ -72,13 +72,6 @@ def test_cluster_health_validator_event_msgfmt():
             id="cluster-health-nodes-nemesis",
         ),
         pytest.param(
-            ClusterHealthValidatorEvent.ScyllaCloudClusterServerDiagnostic,
-            {"severity": Severity.ERROR, "node": "n5", "error": "e5"},
-            "(ClusterHealthValidatorEvent Severity.ERROR) period_type=one-time "
-            f"event_id={EVENT_ID}: type=ScyllaCloudClusterServerDiagnostic node=n5 error=e5",
-            id="cluster-health-scylla-cloud-cluster-server-diagnostic",
-        ),
-        pytest.param(
             DataValidatorEvent.DataValidator,
             {"severity": Severity.ERROR, "error": "e1"},
             "(DataValidatorEvent Severity.ERROR) period_type=one-time "

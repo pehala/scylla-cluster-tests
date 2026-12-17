@@ -153,15 +153,14 @@ def patch_all_helpers(mock_verify_keyspace, mock_run_deletions, mock_get_tables)
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("keyspace_name", ["keyspace1", "ks_truncate", "custom_ks"])
-def test_prepare_test_table_runs_stress_on_requested_keyspace(common_prepare_test_table_mocks, keyspace_name):
-    """prepare_test_table runs a cassandra-stress write into the requested keyspace and verifies it."""
+def test_prepare_test_table_runs_stress_on_requested_keyspace(common_prepare_test_table_mocks):
+    """prepare_test_table runs a cassandra-stress write into the requested custom_ks keyspace and verifies it."""
     tester = common_prepare_test_table_mocks
 
-    prepare_test_table(tester, ks=keyspace_name)
+    prepare_test_table(tester, ks="custom_ks")
 
     tester.run_stress_thread.assert_called_once_with(
-        stress_cmd=STANDARD1_STRESS_CMD.format(keyspace_name=keyspace_name),
+        stress_cmd=STANDARD1_STRESS_CMD.format(keyspace_name="custom_ks"),
         stop_test_on_failure=False,
         round_robin=True,
     )

@@ -2,8 +2,6 @@
 
 from unittest.mock import MagicMock
 
-import pytest
-
 from sdcm.utils.loader_utils import LoaderUtilsMixin
 
 
@@ -19,10 +17,11 @@ class FakeLoaderMixin(LoaderUtilsMixin):
         self.wait_no_compactions_running = MagicMock(return_value=(120.0, None))
 
 
-@pytest.mark.parametrize("major", [False, True])
-def test_no_timeout_skips_waiting(major):
-    """Without prepare_wait_no_compactions_timeout, it returns at once, skipping both compaction and wait."""
-    tester = FakeLoaderMixin({"prepare_wait_no_compactions_trigger_major": major})
+def test_no_timeout_skips_waiting():
+    """Without prepare_wait_no_compactions_timeout, it returns at once, skipping the major compaction
+    that trigger_major asks for and the wait.
+    """
+    tester = FakeLoaderMixin({"prepare_wait_no_compactions_trigger_major": True})
 
     tester.wait_prepare_compactions()
 

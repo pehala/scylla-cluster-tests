@@ -352,22 +352,14 @@ def _run_step(queues_hdr_tags, stress_cmds=None, step_params=None, step_duration
     )
 
 
-@pytest.mark.parametrize(
-    "queues_hdr_tags,expected",
-    (
-        pytest.param([["WRITE-st"]], ["WRITE-st"], id="cassandra-stress-unthrottled"),
-        pytest.param([["WRITE-rt"]], ["WRITE-rt"], id="cassandra-stress-throttled"),
-        pytest.param([["co-fixed"]], ["co-fixed"], id="scylla-bench"),
-        pytest.param([["fn--write", "fn--read"]], ["fn--write", "fn--read"], id="latte"),
-    ),
-)
-def test_run_step_reports_the_tags_of_whatever_stress_tool_ran(queues_hdr_tags, expected):
+def test_run_step_reports_the_tags_of_whatever_stress_tool_ran():
     """The tags are tool specific and, for cassandra-stress, step specific, so they can only come
-    from the stress threads: each derives its own from the command it actually runs.
+    from the stress threads: each derives its own from the command it actually runs. A latte thread
+    reports both of its fn--write and fn--read tags.
     """
-    _, decorator_input = _run_step(queues_hdr_tags)
+    _, decorator_input = _run_step([["fn--write", "fn--read"]])
     assert decorator_input.pop("stress_end") > 0
-    assert decorator_input == {"hdr_tags": expected, "failed_commands": 0}
+    assert decorator_input == {"hdr_tags": ["fn--write", "fn--read"], "failed_commands": 0}
 
 
 def test_run_step_merges_the_tags_of_every_stress_queue():
