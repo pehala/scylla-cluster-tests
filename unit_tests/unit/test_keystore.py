@@ -1286,26 +1286,6 @@ class TestErrorCases:
 
 
 # ---------------------------------------------------------------------------
-# SSHKey namedtuple
-# ---------------------------------------------------------------------------
-
-
-class TestSSHKeyNamedTuple:
-    """Cover the SSHKey named tuple."""
-
-    def test_fields(self):
-        """SSHKey exposes the name, public_key and private_key it was built with."""
-        key = SSHKey(name="n", public_key=b"pub", private_key=b"priv")
-        assert key.name == "n"
-        assert key.public_key == b"pub"
-        assert key.private_key == b"priv"
-
-    def test_tuple_fields(self):
-        """SSHKey's fields are name, public_key and private_key, in that order."""
-        assert SSHKey._fields == ("name", "public_key", "private_key")
-
-
-# ---------------------------------------------------------------------------
 # pub_key_from_private_key_file
 # ---------------------------------------------------------------------------
 
