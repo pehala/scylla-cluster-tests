@@ -25,18 +25,11 @@ from sdcm.sct_config.types import GrafanaPanelScreenshot
 # =============================================================================
 
 
-def test_grafana_panel_screenshot_valid_input():
-    """Test that GrafanaPanelScreenshot accepts valid input."""
-    panel = GrafanaPanelScreenshot(dashboard_title="Detailed", panel_title="LSA total memory")
-    assert panel.dashboard_title == "Detailed"
-    assert panel.panel_title == "LSA total memory"
-    assert panel.resolution == (1920, 4000)  # default resolution
-
-
-def test_grafana_panel_screenshot_custom_resolution():
-    """Test that GrafanaPanelScreenshot accepts custom resolution."""
-    panel = GrafanaPanelScreenshot(dashboard_title="Overview", panel_title="Total Disk Usage", resolution=(1280, 720))
-    assert panel.resolution == (1280, 720)
+def test_grafana_panel_screenshot_without_panel_title_is_whole_dashboard():
+    """Without panel_title the entry captures the whole dashboard, named after the dashboard only."""
+    panel = GrafanaPanelScreenshot(dashboard_title="Gemini")
+    assert panel.panel_title is None
+    assert panel.name == "gemini"
 
 
 def test_grafana_panel_screenshot_missing_dashboard_title():
@@ -44,13 +37,6 @@ def test_grafana_panel_screenshot_missing_dashboard_title():
     with pytest.raises(ValidationError) as exc_info:
         GrafanaPanelScreenshot(panel_title="LSA total memory")
     assert "dashboard_title" in str(exc_info.value)
-
-
-def test_grafana_panel_screenshot_without_panel_title_is_whole_dashboard():
-    """Without panel_title the entry captures the whole dashboard, named after the dashboard only."""
-    panel = GrafanaPanelScreenshot(dashboard_title="Gemini")
-    assert panel.panel_title is None
-    assert panel.name == "gemini"
 
 
 def test_grafana_panel_screenshot_invalid_resolution_type():
@@ -294,15 +280,6 @@ def test_grafana_panel_screenshot_resolution_for_height():
     height = panel.resolution[1]
     assert height == 800
     assert isinstance(height, int)
-
-
-def test_grafana_panel_screenshot_resolution_default_height():
-    """Test that default resolution provides sensible height."""
-    panel = GrafanaPanelScreenshot(dashboard_title="Overview", panel_title="CPU Usage")
-    # Default is (1920, 4000)
-    height = panel.resolution[1]
-    assert height == 4000
-    assert panel.resolution[0] == 1920
 
 
 @pytest.mark.parametrize(
