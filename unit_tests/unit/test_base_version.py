@@ -28,96 +28,67 @@ def general_test(scylla_repo="", linux_distro="", cloud_provider=None, base_vers
     return version_list
 
 
+SUPPORTED_VERSIONS_2025 = ["2024.1", "2024.2", "2025.1", "2025.2", "2025.3", "2025.4"]
+SUPPORTED_VERSIONS_2026 = [*SUPPORTED_VERSIONS_2025, "2026.1"]
+
+
 @pytest.mark.parametrize(
-    "test_case",
+    "target_branch,target_rc_only,base_version_all_sts_versions,supported_versions,expected_version_set",
     [
-        {
-            "target_branch": "2025.1",
-            "target_rc_only": False,
-            "base_version_all_sts_versions": False,
-            "supported_versions": ["2024.1", "2024.2", "2025.1", "2025.2", "2025.3", "2025.4"],
-            "expected_version_set": {"2024.1", "2025.1", "2024.2"},
-        },
-        {
-            "target_branch": "2025.2",
-            "target_rc_only": False,
-            "base_version_all_sts_versions": False,
-            "supported_versions": ["2024.1", "2024.2", "2025.1", "2025.2", "2025.3", "2025.4"],
-            "expected_version_set": {"2025.1", "2025.2"},
-        },
-        {
-            "target_branch": "2025.3",
-            "target_rc_only": False,
-            "base_version_all_sts_versions": False,
-            "supported_versions": ["2024.1", "2024.2", "2025.1", "2025.2", "2025.3", "2025.4"],
-            "expected_version_set": {"2025.1", "2025.2", "2025.3"},
-        },
-        {
-            "target_branch": "2025.4",
-            "target_rc_only": True,
-            "base_version_all_sts_versions": True,
-            "supported_versions": ["2024.1", "2024.2", "2025.1", "2025.2", "2025.3", "2025.4"],
-            "expected_version_set": {"2025.1", "2025.2", "2025.3"},
-        },
-        {
-            "target_branch": "2025.4",
-            "target_rc_only": False,
-            "base_version_all_sts_versions": True,
-            "supported_versions": ["2024.1", "2024.2", "2025.1", "2025.2", "2025.3", "2025.4"],
-            "expected_version_set": {"2025.1", "2025.2", "2025.3", "2025.4"},
-        },
-        {
-            "target_branch": "2026.1",
-            "target_rc_only": True,
-            "base_version_all_sts_versions": True,
-            "supported_versions": ["2024.1", "2024.2", "2025.1", "2025.2", "2025.3", "2025.4", "2026.1"],
-            "expected_version_set": {"2025.1", "2025.2", "2025.3", "2025.4"},
-        },
-        {
-            "target_branch": "2026.1",
-            "target_rc_only": False,
-            "base_version_all_sts_versions": True,
-            "supported_versions": ["2024.1", "2024.2", "2025.1", "2025.2", "2025.3", "2025.4", "2026.1"],
-            "expected_version_set": {"2025.1", "2025.2", "2025.3", "2025.4", "2026.1"},
-        },
-        {
-            "target_branch": "2026.1",
-            "target_rc_only": False,
-            "base_version_all_sts_versions": False,
-            "supported_versions": ["2024.1", "2024.2", "2025.1", "2025.2", "2025.3", "2025.4", "2026.1"],
-            "expected_version_set": {"2025.1", "2025.4", "2026.1"},
-        },
+        pytest.param("2025.1", False, False, SUPPORTED_VERSIONS_2025, {"2024.1", "2024.2", "2025.1"}, id="2025.1"),
+        pytest.param("2025.2", False, False, SUPPORTED_VERSIONS_2025, {"2025.1", "2025.2"}, id="2025.2"),
+        pytest.param("2025.3", False, False, SUPPORTED_VERSIONS_2025, {"2025.1", "2025.2", "2025.3"}, id="2025.3"),
+        pytest.param(
+            "2025.4",
+            True,
+            True,
+            SUPPORTED_VERSIONS_2025,
+            {"2025.1", "2025.2", "2025.3"},
+            id="2025.4-rc-all-sts",
+        ),
+        pytest.param(
+            "2025.4",
+            False,
+            True,
+            SUPPORTED_VERSIONS_2025,
+            {"2025.1", "2025.2", "2025.3", "2025.4"},
+            id="2025.4-all-sts",
+        ),
+        pytest.param(
+            "2026.1",
+            True,
+            True,
+            SUPPORTED_VERSIONS_2026,
+            {"2025.1", "2025.2", "2025.3", "2025.4"},
+            id="2026.1-rc-all-sts",
+        ),
+        pytest.param(
+            "2026.1",
+            False,
+            True,
+            SUPPORTED_VERSIONS_2026,
+            {"2025.1", "2025.2", "2025.3", "2025.4", "2026.1"},
+            id="2026.1-all-sts",
+        ),
+        pytest.param("2026.1", False, False, SUPPORTED_VERSIONS_2026, {"2025.1", "2025.4", "2026.1"}, id="2026.1"),
     ],
 )
-def test_upgrade_matrix_stages(test_case):
+def test_upgrade_matrix_stages(
+    target_branch, target_rc_only, base_version_all_sts_versions, supported_versions, expected_version_set
+):
     """
     Test that target branch release on Ubuntu returns correct versions while mocking available versions.
 
-    This test validates the upgrade matrix logic by testing different scenarios:
-
-    Args:
-        test_case (dict): A dictionary containing:
-            - target_branch (str): The target Scylla version branch being tested (e.g., "2025.1")
-            - target_rc_only (bool): Whether only RC (release candidate) versions are available for the target branch
-            - supported_versions (list): List of all Scylla versions that are mocked to be available in the system
-            - expected_version_set (set): Expected set of versions that should be returned as valid upgrade paths
-            - base_version_all_sts_versions(bool, optional): Whether to consider all STS versions as base versions (default is False)
-
-    The test logic:
-    - When target_rc_only is True, it simulates that only RC versions exist for the target branch
-    - When target_rc_only is False, it simulates that stable releases exist for the target branch
-    - The upgrade matrix should return appropriate versions based on upgrade compatibility rules
+    ``supported_versions`` are the versions mocked as available, and ``expected_version_set`` the base
+    versions the upgrade matrix must return for ``target_branch``:
+    - When target_rc_only is True, only an RC version exists for the target branch
+    - When target_rc_only is False, stable releases exist for the target branch
+    - base_version_all_sts_versions considers all STS versions as base versions
 
     ``unsupported_versions`` is emptied for the duration of the test so the cases keep describing
     the selection algorithm alone: skipping a specific release (see ``test_unsupported_version_is_skipped``)
     is an operational decision that changes over time and must not silently rewrite these expectations.
     """
-    target_branch = test_case["target_branch"]
-    target_rc_only = test_case["target_rc_only"]
-    supported_versions = test_case["supported_versions"]
-    expected_version_set = test_case["expected_version_set"]
-    base_version_all_sts_versions = test_case.get("base_version_all_sts_versions", False)
-
     scylla_repo = url_base + f"/branch-{target_branch}/deb/unified/latest/scylladb-{target_branch}/scylla.list"
     linux_distro = "ubuntu-focal"
     # Mock get_all_versions and get_s3_scylla_repos_mapping to simulate available versions
