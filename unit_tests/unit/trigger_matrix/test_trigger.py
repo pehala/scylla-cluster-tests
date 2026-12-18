@@ -114,22 +114,6 @@ def test_missing_jenkins_token_raises(monkeypatch):
 
 
 @patch("sdcm.utils.trigger_matrix.jenkins_client.time.sleep")
-def test_jenkins_exception_returns_false(mock_sleep, monkeypatch):
-    """A Jenkins API exception on every attempt makes trigger() return False."""
-    monkeypatch.setenv("JENKINS_URL", "https://jenkins.example.com")
-    monkeypatch.setenv("JENKINS_API_TOKEN", "fake-token")
-
-    mock_client = MagicMock()
-    mock_client.run_script.side_effect = jenkins_lib.JenkinsException("Not Found")
-    with patch(
-        "sdcm.utils.trigger_matrix.jenkins_client._get_jenkins_client",
-        return_value=(mock_client, "https://jenkins.example.com"),
-    ):
-        result = JenkinsClient().trigger("test-job", {}, dry_run=False)
-    assert result is False
-
-
-@patch("sdcm.utils.trigger_matrix.jenkins_client.time.sleep")
 def test_jenkins_exception_retries_then_fails(mock_sleep, monkeypatch):
     """A persistent Jenkins API exception is retried three times before trigger() returns False."""
     monkeypatch.setenv("JENKINS_URL", "https://jenkins.example.com")
