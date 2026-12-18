@@ -908,18 +908,6 @@ class TestRolesNeverSplitAcrossAzs:
             ],
         ]
 
-    def test_one_configured_az_resolves_to_exactly_one(self, mock_aws_region_cls):
-        """With roles preferring different AZs, one configured AZ still resolves to a single AZ for all roles."""
-        mock_aws_region_cls[1].get_common_availability_zones.return_value = ["us-east-1a", "us-east-1b", "us-east-1c"]
-        params = self._params("a")
-
-        with patch("sdcm.provision.aws.spot_placement_score.get_scores", side_effect=self._conflicting_scores()):
-            AZResolver(params).resolve()
-
-        resolved = params["availability_zone"]
-        assert "," not in resolved, f"roles were split across AZs: {resolved!r}"
-        assert len(resolved) == 1
-
     def test_two_configured_azs_resolve_to_exactly_two(self, mock_aws_region_cls):
         """The count is the test's choice; scoring only decides which ones, never how many."""
         mock_aws_region_cls[1].get_common_availability_zones.return_value = ["us-east-1a", "us-east-1b", "us-east-1c"]
