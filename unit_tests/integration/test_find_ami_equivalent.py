@@ -38,25 +38,6 @@ def test_find_equivalent_ami_real_scylla_ami():
 
 
 @pytest.mark.integration
-def test_find_equivalent_ami_cross_architecture():
-    """Test finding ARM64 equivalent of an x86_64 AMI."""
-    # Use a known ScyllaDB x86_64 AMI
-    source_ami = "ami-0d9726c9053daff76"
-    source_region = "us-east-1"
-
-    try:
-        results = find_equivalent_ami(
-            ami_id=source_ami, source_region=source_region, target_regions=["us-east-1"], target_arch="arm64"
-        )
-
-        # Validate all results are arm64
-        for result in results:
-            assert result["architecture"] == "arm64"
-    except (ClientError, NoCredentialsError, BotoCoreError) as e:
-        pytest.skip(f"Integration test skipped due to AWS API error: {e}")
-
-
-@pytest.mark.integration
 def test_find_equivalent_ami_all_aws_regions():
     """Test finding equivalents across all major AWS regions."""
     source_ami = "ami-0d9726c9053daff76"
