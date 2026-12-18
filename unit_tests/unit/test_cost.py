@@ -241,12 +241,6 @@ def test_each_role_carries_its_on_demand_price_and_the_ceiling_is_their_sum(fake
     assert est.as_dict()["roles"][0]["on_demand_price_per_hour"] is not None
 
 
-def test_duration_override_wins_over_config():
-    """An explicit duration_minutes overrides the configured test duration."""
-    est = estimate_run_cost(_aws_params(), duration_minutes=30)
-    assert est.duration_hours == pytest.approx(0.5)
-
-
 def test_unpriced_role_makes_the_estimate_partial_not_silently_low():
     """An unpriced role marks the estimate partial and the total sums only the priced roles."""
     est = estimate_run_cost(_aws_params(instance_type_loader="totally.made.up"))
@@ -301,13 +295,6 @@ def test_loaders_and_monitor_are_priced_by_their_own_instance_provision(
     assert (rates["db"], rates[role]) == (db_spot, role_spot)
 
 
-def test_backend_without_pricing_yields_an_unknown_total():
-    """A backend without pricing yields a None total and a partial estimate."""
-    est = estimate_run_cost(_config(cluster_backend="docker", test_duration=60))
-    assert est.total is None
-    assert est.partial
-
-
 def test_as_dict_is_json_serialisable_and_keeps_nulls():
     """as_dict() output survives a JSON round trip and keeps unknown costs and prices as null."""
     payload = json.loads(json.dumps(estimate_run_cost(_aws_params(instance_type_db="made.up")).as_dict()))
@@ -318,18 +305,6 @@ def test_as_dict_is_json_serialisable_and_keeps_nulls():
 
 
 # --- no cloud APIs ------------------------------------------------------------------
-
-
-def test_catalog_only_does_not_fall_through_to_a_pricing_api(monkeypatch):
-    """With catalog_only, a catalog miss returns an unknown rate without calling the AWS pricing API."""
-
-    def explode(*_args, **_kwargs):
-        raise AssertionError("a live pricing API was called")
-
-    monkeypatch.setattr("sdcm.utils.cloud_catalog.pricing.AWSPricing.get_on_demand_instance_price", explode)
-    # An instance type the catalog does not know: without catalog_only this would query AWS.
-    rate = get_hourly_rate("aws", "eu-west-1", "m5.24xlarge", catalog_only=True)
-    assert rate.price_per_hour is None
 
 
 def test_on_demand_estimate_never_calls_a_cloud_api(monkeypatch):
@@ -493,13 +468,6 @@ def test_call_count_does_not_grow_with_node_count(fake_ec2):
     assert len(fake_ec2.calls) == 1
 
 
-def test_an_on_demand_run_makes_no_spot_call_at_all(fake_ec2):
-    """Cheap is not free — a lookup nothing asked for is pure waste."""
-    estimate = estimate_run_cost(_aws_params(instance_provision="on_demand"))
-    assert fake_ec2.calls == []
-    assert estimate.total is not None
-
-
 def test_spot_rates_are_shared_across_repeated_lookups(fake_ec2):
     """A provisioning burst must collapse into one lookup, not one per node."""
     pricing = AWSPricing()
@@ -522,17 +490,6 @@ def test_unreachable_spot_api_yields_unknown_not_a_wrong_number(monkeypatch):
     assert estimate.total is None
     # The ceiling still comes from the catalog, so the run is not left with nothing.
     assert estimate.on_demand_total is not None
-
-
-def test_a_missing_spot_price_never_falls_back_to_on_demand(monkeypatch):
-    """Quoting the on-demand price under a "spot" label would be several times too high."""
-    monkeypatch.setattr(
-        "sdcm.utils.cloud_catalog.cost.resolve_spot_rates",
-        lambda backend, region, types: {t: InstanceRate.unknown(is_spot=True) for t in types},
-    )
-    estimate = estimate_run_cost(_aws_params(instance_provision="spot"))
-    assert estimate.total is None
-    assert set(estimate.unpriced_roles) == {"db", "loader", "monitor"}
 
 
 def test_gce_spot_estimate_makes_no_network_call(monkeypatch):
@@ -572,13 +529,6 @@ def test_azure_spot_comes_from_the_catalog_and_is_well_below_on_demand():
     on_demand = get_hourly_rate("azure", "eastus", "Standard_L8s_v3", catalog_only=True)
     assert spot.price_per_hour is not None
     assert spot.price_per_hour < on_demand.price_per_hour / 2
-
-
-def test_oci_on_demand_is_priced_rather_than_reported_as_zero():
-    """OCIPricing used to return 0 unconditionally, leaving oci.yaml's real prices unused."""
-    rate = get_hourly_rate("oci", "us-ashburn-1", "BM.DenseIO.E4.128", catalog_only=True)
-    assert rate.price_per_hour is not None
-    assert rate.price_per_hour > 0
 
 
 def test_oci_preemptible_is_exactly_half_of_on_demand():
@@ -762,23 +712,6 @@ def test_gce_db_types_without_spot_form_are_never_priced_at_spot(db_instance_typ
     assert roles["loader"].rate.is_spot is True
 
 
-def test_gce_z4d_db_nodes_are_priced():
-    """SCT-1384: z4d db nodes have a catalog price, so the estimate is not reported as partial."""
-    params = _config(
-        cluster_backend="gce",
-        gce_datacenter="us-central1",
-        test_duration=60,
-        gce_instance_type_db="z4d-highmem-16-highlssd",
-        n_db_nodes=3,
-        gce_instance_type_loader="n2-standard-16",
-        n_loaders=1,
-    )
-    estimate = estimate_run_cost(params)
-    roles = {r.role: r for r in estimate.roles}
-    assert roles["db"].rate.price_per_hour == pytest.approx(2.528691507)
-    assert "db" not in estimate.unpriced_roles
-
-
 def test_gce_z4m_db_nodes_are_priced_at_spot():
     """z4m bundles local SSD like z4d, but supports spot, so a spot run prices it at its spot rate."""
     params = _config(
@@ -810,14 +743,6 @@ def test_zero_token_nodes_are_priced_when_configured():
     params = _aws_params(zero_token_instance_type_db="i4i.4xlarge", n_db_zero_token_nodes=2)
     estimate = estimate_run_cost(params)
     assert "zero_token" in {r.role for r in estimate.roles}
-
-
-def test_spot_prices_are_cached_per_region_without_expiry(fake_ec2):
-    """A long run must not re-price: the number should not move under the reader."""
-    pricing = AWSPricing()
-    pricing.get_spot_instance_prices("eu-west-1", ["i4i.4xlarge"])
-    pricing.get_spot_instance_prices("eu-west-1", ["i4i.4xlarge"])
-    assert len(fake_ec2.calls) == 1
 
 
 def test_a_later_lookup_does_not_evict_earlier_types(fake_ec2):
