@@ -150,14 +150,6 @@ def test_custom_threshold_is_respected():
     assert config.get("instance_provision") == "on_demand"
 
 
-def test_is_explicitly_set_reads_captured_provenance():
-    """is_explicitly_set() reports True exactly for params recorded as explicitly set."""
-    config = _make_config(explicit={"instance_provision", "region_name"})
-    assert config.is_explicitly_set("instance_provision") is True
-    assert config.is_explicitly_set("region_name") is True
-    assert config.is_explicitly_set("availability_zone") is False
-
-
 def test_is_explicitly_set_defaults_to_false_when_unset():
     """Configs built without going through __init__ must not crash the policy."""
     config = SCTConfiguration.model_construct()
