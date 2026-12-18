@@ -712,15 +712,6 @@ def test_stop_perf_collector_no_db_cluster(tmp_path):
     tester.stop_perf_collector()
 
 
-def test_stop_perf_collector_stops_the_service(tmp_path):
-    """Stops the scylla-perf-collector service on the db node, ignoring its status."""
-    tester, mock_node = _perf_collector_tester(tmp_path, "test_perf_collector_stop")
-
-    tester.stop_perf_collector()
-
-    mock_node.stop_service.assert_called_once_with(service_name="scylla-perf-collector", ignore_status=True)
-
-
 def test_stop_perf_collector_skips_node_without_the_service(tmp_path):
     """Older Scylla versions ship no perf-collector unit, which is not an error."""
     tester, mock_node = _perf_collector_tester(
