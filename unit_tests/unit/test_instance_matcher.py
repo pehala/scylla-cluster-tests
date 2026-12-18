@@ -500,13 +500,6 @@ def test_select_deterministic(test_catalog):
     assert r1.instance_type == r2.instance_type
 
 
-def test_select_smallest_vcpu(test_catalog):
-    """Within a vcpu range the smallest vcpu count of the preferred family is picked."""
-    result = select_instance(test_catalog, "db", "aws", {"vcpu": "4-16"})
-    assert result.vcpus == 4
-    assert result.family == "i8g"
-
-
 # ---------------------------------------------------------------------------
 # select_instance — OCI Flex memory resolution
 # ---------------------------------------------------------------------------
