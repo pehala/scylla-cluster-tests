@@ -19,8 +19,6 @@ from typing import Union
 import pytest
 
 from sdcm.cluster_k8s import KubernetesCluster
-
-# from parameterized import parameterized
 from sdcm.remote import (
     LocalCmdRunner,
     RemoteCmdRunner,
@@ -90,6 +88,7 @@ def generate_all_commands_with_all_options():
 
 
 ALL_COMMANDS_WITH_ALL_OPTIONS = generate_all_commands_with_all_options()
+ALL_OPTIONS_ARGNAMES = "remoter_type,host,stmt,verbose,ignore_status,new_session,retry,timeout"
 
 
 class TestRemoteCmdRunners:
@@ -222,7 +221,7 @@ class TestRemoteCmdRunners:
         for future in threads:
             future.join()
 
-    # @parameterized.expand(ALL_COMMANDS_WITH_ALL_OPTIONS)
+    @pytest.mark.parametrize(ALL_OPTIONS_ARGNAMES, ALL_COMMANDS_WITH_ALL_OPTIONS)
     def test_run_in_mainthread(
         self,
         remoter_type,
@@ -271,7 +270,7 @@ class TestRemoteCmdRunners:
         self._compare_results(expected, result, stmt=stmt, kwargs=kwargs)
         self._compare_results(expected, result2, stmt=stmt, kwargs=kwargs)
 
-    # @parameterized.expand(ALL_COMMANDS_WITH_ALL_OPTIONS)
+    @pytest.mark.parametrize(ALL_OPTIONS_ARGNAMES, ALL_COMMANDS_WITH_ALL_OPTIONS)
     def test_create_and_run_in_same_thread(
         self,
         remoter_type,
@@ -308,7 +307,7 @@ class TestRemoteCmdRunners:
         for paramiko_result in paramiko_thread_results:
             self._compare_results(expected, paramiko_result, stmt=stmt, kwargs=kwargs)
 
-    # @parameterized.expand(ALL_COMMANDS_WITH_ALL_OPTIONS)
+    @pytest.mark.parametrize(ALL_OPTIONS_ARGNAMES, ALL_COMMANDS_WITH_ALL_OPTIONS)
     def test_create_and_run_in_separate_thread(
         self,
         remoter_type,
@@ -360,26 +359,29 @@ class TestRemoteCmdRunners:
             self.log.error(str(libssh2_result))
             self._compare_results(expected, libssh2_result, stmt=stmt, kwargs=kwargs)
 
-    # @parameterized.expand([
-    #     (
-    #         KubernetesCmdRunner,
-    #         "/bin/bash -c \"printf 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-    #         "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-    #         "AAA\\n%.0s' {1..100};\""
-    #     ),
-    #     (
-    #         RemoteCmdRunner,
-    #         "/bin/bash -c \"printf 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-    #         "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-    #         "AA\\n%.0s' {1..100};\""
-    #     ),
-    #     (
-    #             KubernetesCmdRunner,
-    #             "/bin/bash -c \"printf 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-    #             "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-    #             "AA\\n%.0s' {1..100};\""
-    #     )
-    # ])
+    @pytest.mark.parametrize(
+        "remoter_type,stmt",
+        [
+            (
+                KubernetesCmdRunner,
+                "/bin/bash -c \"printf 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+                "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+                "AAA\\n%.0s' {1..100};\"",
+            ),
+            (
+                RemoteCmdRunner,
+                "/bin/bash -c \"printf 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+                "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+                "AA\\n%.0s' {1..100};\"",
+            ),
+            (
+                KubernetesCmdRunner,
+                "/bin/bash -c \"printf 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+                "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+                "AA\\n%.0s' {1..100};\"",
+            ),
+        ],
+    )
     def test_load_1000_threads(self, remoter_type, stmt: str):
         """A thousand threads each creating and running a remoter all match LocalCmdRunner's result."""
         kwargs = {"verbose": True, "ignore_status": False, "new_session": True, "retry": 2}
@@ -393,7 +395,7 @@ class TestRemoteCmdRunners:
         self._run_parallel(
             1000,
             thread_body=self._create_and_run_in_same_thread,
-            args=(remoter_type, self.key_file, stmt, kwargs, libssh2_thread_results),
+            args=(remoter_type, "127.0.0.1", self.key_file, stmt, kwargs, libssh2_thread_results),
             kwargs={},
         )
 
@@ -401,23 +403,23 @@ class TestRemoteCmdRunners:
             self.log.error(str(libssh2_result))
             self._compare_results(expected, libssh2_result, stmt=stmt, kwargs=kwargs)
 
-    # @parameterized.expand([
-    #     (RemoteLibSSH2CmdRunner, "export | grep SSH_CONNECTION ; false", True),
-    #     (RemoteCmdRunner, "export | grep SSH_CONNECTION ; false", True),
-    #     (KubernetesCmdRunner, "export | grep SSH_CONNECTION ; false", True),
-    #
-    #     (RemoteLibSSH2CmdRunner, "export | grep SSH_CONNECTION ; true", True),
-    #     (RemoteCmdRunner, "export | grep SSH_CONNECTION ; true", True),
-    #     (KubernetesCmdRunner, "export | grep SSH_CONNECTION ; true", True),
-    #
-    #     (RemoteLibSSH2CmdRunner, "export | grep SSH_CONNECTION ; false", False),
-    #     (RemoteCmdRunner, "export | grep SSH_CONNECTION ; false", False),
-    #     (KubernetesCmdRunner, "export | grep SSH_CONNECTION ; false", False),
-    #
-    #     (RemoteLibSSH2CmdRunner, "export | grep SSH_CONNECTION ; true", False),
-    #     (RemoteCmdRunner, "export | grep SSH_CONNECTION ; true", False),
-    #     (KubernetesCmdRunner, "export | grep SSH_CONNECTION ; true", False)
-    # ])
+    @pytest.mark.parametrize(
+        "remoter_type,stmt,change_context",
+        [
+            (RemoteLibSSH2CmdRunner, "export | grep SSH_CONNECTION ; false", True),
+            (RemoteCmdRunner, "export | grep SSH_CONNECTION ; false", True),
+            (KubernetesCmdRunner, "export | grep SSH_CONNECTION ; false", True),
+            (RemoteLibSSH2CmdRunner, "export | grep SSH_CONNECTION ; true", True),
+            (RemoteCmdRunner, "export | grep SSH_CONNECTION ; true", True),
+            (KubernetesCmdRunner, "export | grep SSH_CONNECTION ; true", True),
+            (RemoteLibSSH2CmdRunner, "export | grep SSH_CONNECTION ; false", False),
+            (RemoteCmdRunner, "export | grep SSH_CONNECTION ; false", False),
+            (KubernetesCmdRunner, "export | grep SSH_CONNECTION ; false", False),
+            (RemoteLibSSH2CmdRunner, "export | grep SSH_CONNECTION ; true", False),
+            (RemoteCmdRunner, "export | grep SSH_CONNECTION ; true", False),
+            (KubernetesCmdRunner, "export | grep SSH_CONNECTION ; true", False),
+        ],
+    )
     def test_context_changing(self, remoter_type, stmt: str, change_context: bool):
         """A second run in one thread reports a new SSH connection with change_context and the same one without it."""
         kwargs = {"verbose": True, "ignore_status": True, "timeout": 10, "change_context": change_context}
