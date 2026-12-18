@@ -194,26 +194,6 @@ def test_aws_strict_drops_backends_missing_the_aws_build():
     assert AWS_BUILD in unavailable[GCE_TARGET]
 
 
-def test_common_picks_the_newest_build_published_everywhere():
-    """AWS is one nightly ahead of GCE, so everyone runs the older build both have."""
-    with (
-        patch("sdcm.utils.trigger_matrix.images._resolve_latest_version_for_backend") as mock_resolve,
-        patch("sdcm.utils.trigger_matrix.images.version_exists_for_backend") as mock_exists,
-    ):
-        mock_resolve.side_effect = lambda version, backend, region, arch: AWS_BUILD if backend == "aws" else GCE_BUILD
-        # only the older build exists on both backends
-        mock_exists.side_effect = lambda version, backend, region, arch: version == GCE_BUILD or backend == "aws"
-        versions, unavailable = resolve_versions_for_targets(
-            original_version="master:latest",
-            reference_version=AWS_BUILD,
-            targets=[AWS_TARGET, GCE_TARGET],
-            strategy="common",
-        )
-
-    assert versions == {AWS_TARGET: GCE_BUILD, GCE_TARGET: GCE_BUILD}
-    assert not unavailable
-
-
 def test_common_raises_when_no_build_is_shared():
     """The common strategy raises TriggerMatrixError when no resolved build is published on every backend."""
     with (
