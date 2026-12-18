@@ -4,12 +4,6 @@ jenkinsfiles:
 
 # Sanity trigger matrix — single source of truth for all sanity job definitions.
 #
-# Replaces:
-#   - jenkins-pipelines/oss/sct_triggers/sanity-aws-trigger.jenkinsfile
-#   - jenkins-pipelines/oss/sct_triggers/sanity-azure-trigger.jenkinsfile
-#   - jenkins-pipelines/oss/sct_triggers/sanity-gcp-trigger.jenkinsfile
-#   - jenkins-pipelines/oss/sct_triggers/additional-aws-trigger.jenkinsfile
-#
 # On master, scylla-pkg starts this trigger after each nightly image build, with the backend and
 # the image. The trigger gives the jobs that image (pass_images) and starts the jobs labelled
 # "sanity": the sanity jobs on minicloud on the lab hosts, through build parameters, as in
@@ -102,7 +96,7 @@ jobs:
     labels:
       - "sanity"
 
-  # --- Additional AWS jobs (from additional-aws-trigger.jenkinsfile) ---
+  # --- Additional AWS jobs ---
   - job_name: "longevity/longevity-10gb-3h-test"
     backend: "aws"
     params:

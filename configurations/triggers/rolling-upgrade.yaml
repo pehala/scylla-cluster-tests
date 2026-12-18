@@ -3,9 +3,6 @@ jenkinsfiles:
 
 # Rolling upgrade trigger matrix — single source of truth for all rolling-upgrade jobs.
 #
-# Replaces:
-#   - jenkins-pipelines/master-triggers/sct_triggers/weekly-master-images-rolling-upgrades-trigger.xml
-#
 # Also serves as the target for scylla-pkg release triggers. When scylla-pkg builds
 # packages/images for a release, it calls this trigger with explicit new_scylla_repo
 # and/or image params.
