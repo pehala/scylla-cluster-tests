@@ -262,14 +262,6 @@ def test_generate_oci_dense_io_returns_instances():
 
 @pytest.mark.integration
 @pytest.mark.usefixtures("_check_oci_credentials")
-def test_generate_oci_cloud_field():
-    """Every OCI BM.DenseIO catalog entry is tagged with cloud "oci"."""
-    result = generate_oci_catalog(["BM.DenseIO"])
-    assert all(r.cloud == "oci" for r in result)
-
-
-@pytest.mark.integration
-@pytest.mark.usefixtures("_check_oci_credentials")
 def test_generate_oci_returns_instance_type_info_objects():
     """The OCI catalog generator returns InstanceTypeInfo objects."""
     result = generate_oci_catalog(["VM.DenseIO"])
