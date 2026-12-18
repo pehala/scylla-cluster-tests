@@ -83,12 +83,6 @@ def test_resolve_defaults_to_upstream_master():
     )
 
 
-def test_default_repo_is_upstream():
-    """The source-build defaults point at upstream scylladb/vector-store, branch master."""
-    assert DEFAULT_VECTOR_STORE_SOURCE_REPO == "https://github.com/scylladb/vector-store.git"
-    assert DEFAULT_VECTOR_STORE_SOURCE_REF == "master"
-
-
 class _FakeConfig(dict):
     """Minimal stand-in for SCTConfiguration: the validation only reads params via .get()."""
 
