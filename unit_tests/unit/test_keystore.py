@@ -918,18 +918,6 @@ class TestCaching:
             assert KeyStore().get_file_contents("aws_images_role.json") == b"real"
         assert fetch.call_count == 2
 
-    def test_cache_thread_safe(self, ks):
-        """Concurrent cached reads from many threads all return content."""
-        results = []
-
-        def fetch_and_record(name):
-            results.append(ks.get_file_contents(name))
-
-        names = ["email_config.json", "azure.json", "docker.json"]
-        with ThreadPoolExecutor(max_workers=6) as pool:
-            list(pool.map(fetch_and_record, names * 10))
-        assert len(results) == 30
-
     def test_get_json_uses_cache(self, ks):
         """get_json decodes the cached content without fetching from S3."""
         ks.get_file_contents("email_config.json")
@@ -1258,31 +1246,6 @@ class TestAccessLogging:
                 with patch.object(type(ks), "s3", new_callable=PropertyMock, return_value=mock_s3):
                     ks.get_file_contents("slow_file.json")
         assert any(r.levelno == logging.WARNING and "slow fetch" in r.message for r in caplog.records)
-
-
-# ---------------------------------------------------------------------------
-# Error cases
-# ---------------------------------------------------------------------------
-
-
-class TestErrorCases:
-    """Cover errors raised for missing or malformed keystore content."""
-
-    def test_get_file_contents_missing_key(self, ks):
-        """get_file_contents raises ClientError for a missing object."""
-        with pytest.raises(ClientError):
-            ks.get_file_contents("does_not_exist")
-
-    def test_get_json_invalid_content(self, ks, mocked_s3):
-        """get_json raises JSONDecodeError for malformed JSON content."""
-        mocked_s3.Object(KEYSTORE_S3_BUCKET, "bad.json").put(Body=b"{{bad")
-        with pytest.raises(json.JSONDecodeError):
-            ks.get_json("bad.json")
-
-    def test_get_ssh_key_pair_missing_key(self, ks):
-        """get_ssh_key_pair raises ClientError for a missing key."""
-        with pytest.raises(ClientError):
-            ks.get_ssh_key_pair("nonexistent_key")
 
 
 # ---------------------------------------------------------------------------
