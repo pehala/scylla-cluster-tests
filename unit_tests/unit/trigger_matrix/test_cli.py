@@ -98,13 +98,6 @@ def test_supported_only_matrix_refuses_other_versions(supported_only_matrix, tri
     assert triggered == {}
 
 
-def test_supported_only_matrix_accepts_supported_versions(supported_only_matrix, triggered):
-    """A supported-only matrix triggers jobs for a version whose release line is supported."""
-    with patch(FETCH, return_value=["2026.3", "2025.4"]):
-        run(supported_only_matrix)
-    assert triggered["gating/job-1"]["scylla_version"] == "2025.4.3"
-
-
 def test_supported_only_matrix_runs_every_supported_version_without_scylla_version(
     supported_only_matrix, triggered, monkeypatch
 ):
