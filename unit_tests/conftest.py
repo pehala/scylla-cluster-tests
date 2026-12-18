@@ -40,6 +40,26 @@ from unit_tests.lib.fake_region_definition_builder import FakeDefinitionBuilder
 pytest_plugins = ["pytester"]
 
 
+def pytest_addoption(parser: pytest.Parser) -> None:
+    """Add --manual, which runs the tests marked `manual`."""
+    parser.addoption(
+        "--manual",
+        action="store_true",
+        default=False,
+        help="Run the tests marked manual, which need real infrastructure",
+    )
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Skip the tests marked `manual` unless --manual is given."""
+    if config.getoption("--manual"):
+        return
+    skip_manual = pytest.mark.skip(reason="manual test, run it with --manual (see unit_tests/manual/README.md)")
+    for item in items:
+        if item.get_closest_marker("manual"):
+            item.add_marker(skip_manual)
+
+
 @pytest.fixture(scope="module")
 def events():
     """Yield a module-scoped fake SCT events device that captures published events."""

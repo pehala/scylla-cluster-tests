@@ -28,11 +28,10 @@ from sdcm.provision.common.utils import (
 from sdcm.remote.base import shell_script_cmd
 
 pytestmark = [
-    pytest.mark.integration,
+    pytest.mark.manual,
     pytest.mark.need_network,
     pytest.mark.xdist_group("docker_heavy"),
     pytest.mark.skipif(shutil.which("docker") is None, reason="docker is not available"),
-    pytest.mark.skip("docker-heavy distro matrix with network downloads, run manually with -p no:skipping"),
 ]
 
 DISTRO_IMAGES = [

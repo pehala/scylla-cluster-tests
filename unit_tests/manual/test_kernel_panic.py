@@ -5,11 +5,10 @@ This test validates that the kernel panic checker correctly detects and
 reports kernel panics on AWS, GCE, and Azure cloud instances.
 
 To run manually:
-    pytest unit_tests/test_kernel_panic.py::test_check_kernel_panic -v -s
+    uv run pytest --manual unit_tests/manual/test_kernel_panic.py -v -s
 """
 
 import logging
-import os
 import threading
 import time
 import uuid
@@ -25,6 +24,8 @@ from sdcm.kernel_panic_checker import (
 from sdcm.remote import RemoteCmdRunnerBase, shell_script_cmd
 from sdcm.sct_config import SCTConfiguration
 from sdcm.sct_runner import get_sct_runner, list_sct_runners
+
+pytestmark = pytest.mark.manual
 
 LOGGER = logging.getLogger(__name__)
 
@@ -166,11 +167,6 @@ def create_sct_runner(request, monkeypatch):
         LOGGER.warning("No SCT runners found with test_id=%s for backend: %s", test_id, backend)
 
 
-@pytest.mark.skipif(
-    not os.environ.get("SCT_TEST_KERNEL_PANIC"),
-    reason="Set SCT_TEST_KERNEL_PANIC=1 to run kernel panic integration tests",
-)
-@pytest.mark.integration
 @pytest.mark.parametrize(
     "create_sct_runner",
     [
@@ -188,10 +184,10 @@ def test_check_kernel_panic(create_sct_runner, events):
     Creates an SCT runner instance, triggers a kernel panic, and verifies
     that the KernelPanicEvent is properly detected and published.
 
-    This test is marked to skip by default and should be run manually:
-        pytest unit_tests/test_kernel_panic.py::test_check_kernel_panic[aws] -v -s
-        pytest unit_tests/test_kernel_panic.py::test_check_kernel_panic[gce] -v -s
-        pytest unit_tests/test_kernel_panic.py::test_check_kernel_panic[azure] -v -s
+    Run it by hand, one backend at a time:
+        uv run pytest --manual unit_tests/manual/test_kernel_panic.py::test_check_kernel_panic[aws] -v -s
+        uv run pytest --manual unit_tests/manual/test_kernel_panic.py::test_check_kernel_panic[gce] -v -s
+        uv run pytest --manual unit_tests/manual/test_kernel_panic.py::test_check_kernel_panic[azure] -v -s
 
     Args:
         create_sct_runner: Fixture that creates and manages SCT runner instance

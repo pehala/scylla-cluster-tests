@@ -29,6 +29,8 @@ from sdcm.sct_events.setup import start_events_device, stop_events_device
 from sdcm.stress_thread import CassandraStressEventsPublisher, CassandraStressThread
 from sdcm.ycsb_thread import YcsbStressThread
 
+pytestmark = pytest.mark.manual
+
 LOGGER = logging.getLogger(__name__)
 if TYPE_CHECKING:
     from mypy_boto3_ec2 import EC2Client
@@ -73,7 +75,6 @@ class LoaderSetDummy:
     name = "LoaderSetDummy"
 
 
-@pytest.mark.skip(reason="manual tests")
 class EC2ClientTests:
     """Manual checks of spot instance and spot fleet creation through the EC2 client."""
 
@@ -103,7 +104,6 @@ class EC2ClientTests:
         print(inst)
 
 
-@pytest.mark.skip(reason="manual tests")
 class TestCassandraStressExporter:
     """Manual checks that CassandraStressExporter publishes cassandra-stress log lines as Prometheus metrics."""
 
@@ -151,7 +151,6 @@ class TestCassandraStressExporter:
         res.result()
 
 
-@pytest.mark.skip(reason="manual tests")
 class TestCassandraStressHDRExporter:
     """Manual checks that CassandraStressHDRExporter publishes HDR histogram latencies as Prometheus metrics."""
 
@@ -299,7 +298,6 @@ class BaseSCTEventsTest:
         stop_events_device()
 
 
-@pytest.mark.skip(reason="manual tests")
 class TestStressThread(BaseSCTEventsTest):
     """Manual checks of cassandra-stress threads and their event publisher against a live loader."""
 
@@ -355,7 +353,6 @@ class TestStressThread(BaseSCTEventsTest):
         res.result()
 
 
-@pytest.mark.skip(reason="manual tests")
 class TestYcsbStressThread(BaseSCTEventsTest):
     """Manual checks of YCSB stress threads against a live Alternator node."""
 
