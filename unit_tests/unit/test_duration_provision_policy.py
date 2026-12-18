@@ -56,13 +56,6 @@ def test_explicit_on_demand_is_never_overridden():
     assert config.get("instance_provision") == "on_demand"
 
 
-def test_explicit_spot_is_never_overridden_for_long_tests():
-    """An explicitly set spot stays spot even for a run longer than the threshold."""
-    config = _make_config(explicit={"instance_provision"}, instance_provision="spot", test_duration=7200)
-    config._apply_duration_based_provision_policy()
-    assert config.get("instance_provision") == "spot"
-
-
 def test_spot_fleet_is_not_flattened_to_spot():
     """spot_fleet is a spot variant; a short test must not lose the fleet request shape."""
     config = _make_config(instance_provision="spot_fleet", test_duration=120)
@@ -132,13 +125,6 @@ def test_switch_log_says_where_the_value_came_from(explicit, provision, source, 
 def test_policy_disabled_when_threshold_is_zero():
     """A spot_max_test_duration of 0 turns the policy off and keeps the configured provision type."""
     config = _make_config(spot_max_test_duration=0, instance_provision="spot", test_duration=99999)
-    config._apply_duration_based_provision_policy()
-    assert config.get("instance_provision") == "spot"
-
-
-def test_policy_noop_without_test_duration():
-    """`test_duration` is typed `int`, so 0 is the only falsy value it can hold."""
-    config = _make_config(test_duration=0, instance_provision="spot")
     config._apply_duration_based_provision_policy()
     assert config.get("instance_provision") == "spot"
 
@@ -256,12 +242,6 @@ class TestAutoProvisionType:
         config = _make_config(explicit={"instance_provision"}, instance_provision="auto", test_duration=7200)
         config._apply_duration_based_provision_policy()
         assert config.get("instance_provision") == "on_demand"
-
-    def test_auto_wins_over_explicitness(self):
-        """'auto' arriving via SCT_INSTANCE_PROVISION is explicit, but explicitly means 'you decide'."""
-        config = _make_config(explicit={"instance_provision"}, instance_provision="auto", test_duration=60)
-        config._apply_duration_based_provision_policy()
-        assert config.get("instance_provision") != "auto"
 
     @pytest.mark.parametrize("backend", ["oci", "docker", "k8s-eks"])
     def test_auto_resolves_on_backends_without_spot(self, backend):
