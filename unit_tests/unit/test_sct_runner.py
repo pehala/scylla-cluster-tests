@@ -17,7 +17,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 import yaml
+from click.testing import CliRunner
 
+import sct
 from sdcm.keystore import SSHKey
 from sdcm.sct_runner import (
     AwsFipsSctRunner,
@@ -404,15 +406,34 @@ class TestFindRunnerInstance:
         )
 
     @pytest.mark.parametrize(
-        "elapsed_hours,duration_minutes,expected",
+        "elapsed,duration_minutes,expected_keep",
         [
-            (48, 360, "60"),
-            (2, 120, "10"),
+            pytest.param(timedelta(hours=48, minutes=10), 360, "60", id="long-running-runner"),
+            pytest.param(timedelta(hours=2, minutes=10), 120, "10", id="fresh-runner"),
+            pytest.param(None, 120, "8", id="no-launch-time"),
         ],
     )
-    def test_keep_tag_calculation_from_duration(self, elapsed_hours, duration_minutes, expected):
-        """Test the keep tag value: elapsed_hours + duration_minutes / 60 + 6 hours buffer."""
-        assert str(elapsed_hours + int(duration_minutes / 60) + 6) == expected
+    def test_find_runner_instance_extends_keep_by_elapsed_hours_and_duration(
+        self, elapsed, duration_minutes, expected_keep, runner_info
+    ):
+        """Keep counts from launch, so find-runner-instance sets it to elapsed hours + new duration + 6h."""
+        runner_info.launch_time = datetime.now(timezone.utc) - elapsed if elapsed else None
+        cli = CliRunner()
+        with (
+            cli.isolated_filesystem(),
+            patch("sct.add_file_logger"),
+            patch("sct.list_sct_runners", return_value=[runner_info]),
+            patch("sct.update_sct_runner_tags") as mock_update_tags,
+        ):
+            result = cli.invoke(
+                sct.find_runner_instance,
+                ["--test-id", "original-test-id", "--backend", "aws", "--duration", str(duration_minutes)],
+            )
+
+        assert result.exit_code == 0, result.output
+        mock_update_tags.assert_called_once_with(
+            backend="aws", test_runner_ip="10.0.0.1", tags={"keep": expected_keep, "keep_action": "terminate"}
+        )
 
 
 # --- OCI runner boot volume sizing ---
