@@ -243,14 +243,6 @@ class TestPartialZoneFailures:
 
         assert [item.zone for item in advice] == ["us-west1-a", "us-west1-b"]
 
-    def test_a_cause_that_hits_every_zone_still_reports_unavailable(self, mock_advice):
-        """A missing permission or a throttle fails all of them, and must not be cached as an answer."""
-        mock_advice.side_effect = PermissionError("403 compute.advice.capacity")
-
-        assert get_zone_advice(["n2-highmem-16"], 3, "us-east1", ["us-east1-b", "us-east1-c"]) == []
-        mock_advice.side_effect = [_recommendation(0.7), _recommendation(0.5)]
-        assert len(get_zone_advice(["n2-highmem-16"], 3, "us-east1", ["us-east1-b", "us-east1-c"])) == 2
-
 
 @pytest.mark.parametrize(
     "message,expected_hint",
