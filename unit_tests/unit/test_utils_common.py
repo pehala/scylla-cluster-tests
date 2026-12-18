@@ -345,17 +345,10 @@ def test_redact_cli_secrets_does_not_touch_benign_text():
     assert redact_cli_secrets(cmd) == cmd
 
 
-def test_redact_cli_secrets_does_not_match_substring_of_unrelated_flag():
-    """Keeps the --api-key prefix of an --api-key-rotation flag visible in the output."""
-    # --api-key-rotation should NOT be mistaken for --api-key
-    # (word-boundary anchoring means the value 'enabled' stays visible)
+def test_redact_cli_secrets_keeps_flags_that_only_start_with_a_secret_flag():
+    """Keeps --api-key-rotation and its value visible: only the exact --api-key flag hides its value."""
     cmd = "tool --api-key-rotation enabled"
-    # The regex matches --api-key as a prefix but whitespace/end comes after
-    # 'rotation', so 'enabled' is what would get redacted. We accept this
-    # minor over-redaction: the goal is safety, and no real secret leaks.
-    # This test just pins current behaviour so regressions are visible.
-    redacted = redact_cli_secrets(cmd)
-    assert "--api-key" in redacted
+    assert redact_cli_secrets(cmd) == cmd
 
 
 @pytest.mark.parametrize(
