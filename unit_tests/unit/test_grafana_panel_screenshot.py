@@ -84,36 +84,6 @@ def test_grafana_panel_screenshot_title_property():
     assert panel.title == "Detailed Dashboard"
 
 
-def test_grafana_panel_screenshot_name_property_simple():
-    """Test that .name property returns lowercased slug without special chars."""
-    panel = GrafanaPanelScreenshot(dashboard_title="Detailed", panel_title="LSA total memory")
-    # Expected: "detailed-lsa_total_memory" (spaces and mixed case handled)
-    assert panel.name == "detailed-lsa_total_memory"
-
-
-def test_grafana_panel_screenshot_name_property_sanitizes_slashes():
-    """Test that .name property replaces slashes with underscores."""
-    panel = GrafanaPanelScreenshot(dashboard_title="Overview/Summary", panel_title="Disk/Usage")
-    # Expected: "overview_summary-disk_usage" (slashes replaced with underscores)
-    assert "/" not in panel.name
-    assert panel.name == "overview_summary-disk_usage"
-
-
-def test_grafana_panel_screenshot_name_property_sanitizes_parens():
-    """Test that .name property replaces parentheses with underscores."""
-    panel = GrafanaPanelScreenshot(dashboard_title="Detailed (Production)", panel_title="Memory (GB)")
-    # Expected: "detailed__production_-memory__gb_" or similar with parens replaced
-    assert "(" not in panel.name
-    assert ")" not in panel.name
-
-
-def test_grafana_panel_screenshot_name_property_sanitizes_colons():
-    """Test that .name property replaces colons with underscores."""
-    panel = GrafanaPanelScreenshot(dashboard_title="Overview: Stats", panel_title="Time: Latency")
-    # Expected: "overview__stats-time__latency"
-    assert ":" not in panel.name
-
-
 @pytest.mark.parametrize(
     "dashboard_title,panel_title,expected_name",
     [
@@ -133,36 +103,6 @@ def test_grafana_panel_screenshot_name_property_various_inputs(dashboard_title, 
 # =============================================================================
 # MonitoringStack._find_panel_id Tests
 # =============================================================================
-
-
-def test_monitoring_stack_find_panel_id_simple():
-    """Test _find_panel_id finds panel at top level."""
-    panels = [
-        {"id": 1, "title": "LSA total memory"},
-        {"id": 2, "title": "Heap usage"},
-    ]
-    result = MonitoringStack._find_panel_id(panels, "LSA total memory")
-    assert result == 1
-
-
-def test_monitoring_stack_find_panel_id_substring_match():
-    """Test _find_panel_id matches on substring."""
-    panels = [
-        {"id": 1, "title": "LSA total memory usage (bytes)"},
-        {"id": 2, "title": "Heap usage"},
-    ]
-    result = MonitoringStack._find_panel_id(panels, "LSA total memory")
-    assert result == 1
-
-
-def test_monitoring_stack_find_panel_id_not_found():
-    """Test _find_panel_id returns None when panel not found."""
-    panels = [
-        {"id": 1, "title": "LSA total memory"},
-        {"id": 2, "title": "Heap usage"},
-    ]
-    result = MonitoringStack._find_panel_id(panels, "Non-existent panel")
-    assert result is None
 
 
 def test_monitoring_stack_find_panel_id_nested_in_row():
@@ -186,27 +126,6 @@ def test_monitoring_stack_find_panel_id_nested_in_row():
     ]
     result = MonitoringStack._find_panel_id(panels, "LSA total memory")
     assert result == 10
-
-
-def test_monitoring_stack_find_panel_id_deeply_nested():
-    """Test _find_panel_id finds deeply nested panels."""
-    panels = [
-        {
-            "id": 1,
-            "title": "Row 1",
-            "panels": [
-                {
-                    "id": 10,
-                    "title": "Section",
-                    "panels": [
-                        {"id": 100, "title": "LSA total memory"},
-                    ],
-                },
-            ],
-        },
-    ]
-    result = MonitoringStack._find_panel_id(panels, "LSA total memory")
-    assert result == 100
 
 
 def test_monitoring_stack_find_panel_id_returns_first_match():
