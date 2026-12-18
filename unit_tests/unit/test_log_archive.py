@@ -222,21 +222,26 @@ def test_full_split_compress_and_data_integrity(tmp_path, large_log_file):
     assert reconstructed == original_content
 
 
-def test_disk_efficiency_original_not_duplicated(tmp_path, large_log_file):
-    """log_archive.sh leaves no raw chunk_* files behind after compressing them."""
-    file_size = os.path.getsize(large_log_file)
-    chunk_size = file_size // 3
+def test_archiving_leaves_only_the_archives_behind(tmp_path, large_log_file):
+    """log_archive.sh removes its work dir and leaves only the log and its zstd archives in the cwd."""
+    work_dir = tmp_path / "work"
+    work_dir.mkdir()
+    env = os.environ.copy()
+    env["LOG_ARCHIVE_WORK_DIR"] = str(work_dir)
 
     subprocess.run(
-        ["bash", LOG_ARCHIVE_SCRIPT, str(large_log_file), str(chunk_size), "sct.log"],
+        ["bash", LOG_ARCHIVE_SCRIPT, str(large_log_file), str(os.path.getsize(large_log_file) // 3), "sct.log"],
         cwd=str(tmp_path),
         capture_output=True,
         text=True,
         check=True,
+        env=env,
     )
 
-    part_files = list(tmp_path.glob("chunk_*"))
-    assert len(part_files) == 0, f"Raw chunks should be removed after compression: {part_files}"
+    assert not work_dir.exists()
+    leftovers = {path.name for path in tmp_path.iterdir()} - {large_log_file.name}
+    assert leftovers
+    assert all(name.endswith(".sct.log.zst") for name in leftovers), leftovers
 
 
 def test_many_chunks_produce_valid_archives(tmp_path, large_log_file):
