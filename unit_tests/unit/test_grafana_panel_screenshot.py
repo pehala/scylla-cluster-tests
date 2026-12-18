@@ -12,6 +12,7 @@
 # Copyright (c) 2026 ScyllaDB
 
 from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 import pytest
 from pydantic import ValidationError
@@ -287,13 +288,30 @@ def test_monitoring_stack_find_panel_id_numeric_id():
 # =============================================================================
 
 
-def test_grafana_panel_screenshot_resolution_for_height():
-    """Test that resolution[1] can be used for screenshot height parameter."""
-    panel = GrafanaPanelScreenshot(dashboard_title="Overview", panel_title="CPU Usage", resolution=(1920, 800))
-    # Verify height would be extracted correctly
-    height = panel.resolution[1]
-    assert height == 800
-    assert isinstance(height, int)
+@pytest.mark.parametrize("resolution", [(1920, 800), (1280, 720), (2560, 1440)])
+def test_grafana_screenshot_requests_panel_at_its_resolution(tmp_path, resolution):
+    """A panel screenshot asks Grafana for the panel's configured width and height."""
+    session = MagicMock()
+    session.get.return_value.__enter__.return_value.iter_content.return_value = [b"png"]
+    node = MagicMock(grafana_address="10.0.0.5")
+    node.name = "monitor-node-1"
+    panel = GrafanaPanelScreenshot(dashboard_title="Overview", panel_title="CPU Usage", resolution=resolution)
+    entity = GrafanaScreenShot(name="grafana-screenshot")
+    entity.set_params({"grafana_screenshot_panels": [panel]})
+
+    with (
+        patch.object(GrafanaScreenShot, "base_grafana_dashboards", []),
+        patch.object(GrafanaScreenShot, "get_version", return_value="4.17.3"),
+        patch.object(
+            MonitoringStack, "get_dashboard_by_title", return_value={"url": "/d/overview/overview", "uid": "o"}
+        ),
+        patch.object(MonitoringStack, "get_panel_by_title", return_value=7),
+        patch("sdcm.logcollector._create_retry_session", return_value=session),
+    ):
+        entity.get_grafana_screenshot(node, str(tmp_path))
+
+    params = session.get.call_args.kwargs["params"]
+    assert (params["width"], params["height"], params["panelId"]) == (*resolution, 7)
 
 
 def test_grafana_panel_screenshot_resolution_default_height():
@@ -303,23 +321,6 @@ def test_grafana_panel_screenshot_resolution_default_height():
     height = panel.resolution[1]
     assert height == 4000
     assert panel.resolution[0] == 1920
-
-
-@pytest.mark.parametrize(
-    "resolution,expected_width,expected_height",
-    [
-        ((1920, 4000), 1920, 4000),
-        ((1280, 720), 1280, 720),
-        ((2560, 1440), 2560, 1440),
-        ((800, 600), 800, 600),
-    ],
-)
-def test_grafana_panel_screenshot_resolution_extraction(resolution, expected_width, expected_height):
-    """Test that resolution tuple can be correctly unpacked for URL parameters."""
-    panel = GrafanaPanelScreenshot(dashboard_title="Test", panel_title="Panel", resolution=resolution)
-    width, height = panel.resolution
-    assert width == expected_width
-    assert height == expected_height
 
 
 @pytest.mark.parametrize(
