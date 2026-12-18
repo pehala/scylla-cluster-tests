@@ -339,6 +339,7 @@ def test_error_reply_fails_fast_without_retrying(_mock_sleep):
         return_value=(mock_client, "https://jenkins.example.com"),
     ):
         assert JenkinsClient().trigger("nope", {}, dry_run=False) is False
+        assert mock_client.run_script.call_count == 1
         mock_client.run_script.reset_mock()
         with pytest.raises(JenkinsTriggerError, match="Job not found"):
             JenkinsClient().trigger_with_queue("nope", {}, dry_run=False)
