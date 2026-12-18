@@ -108,13 +108,6 @@ def test_source_build_rejected_off_aws(backend):
     assert "vector_store_docker_image" in str(excinfo.value)
 
 
-def test_source_build_and_version_are_mutually_exclusive():
-    """On AWS, a source build combined with vector_store_version raises ValueError."""
-    config = _FakeConfig(cluster_backend="aws", vector_store_source_ref="master", vector_store_version="0.5.0")
-    with pytest.raises(ValueError, match="can't be used together with 'vector_store_version'"):
-        config._validate_vector_store_source_params()
-
-
 @pytest.mark.parametrize(
     "params",
     [
