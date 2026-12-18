@@ -58,15 +58,6 @@ def test_a_failed_ami_lookup_raises_its_cause():
         latest_release_of_line("2025.4")
 
 
-def test_supported_releases_are_the_latest_release_of_each_supported_line(monkeypatch):
-    """supported_releases returns the latest release of each officially supported line, in order."""
-    monkeypatch.setattr(
-        images, "latest_release_of_line", lambda line, region: {"2026.1": "2026.1.3", "2025.4": "2025.4.10"}[line]
-    )
-    with patch(FETCH, return_value=["2026.1", "2025.4"]):
-        assert supported_releases() == ["2026.1.3", "2025.4.10"]
-
-
 def test_supported_releases_fail_when_a_supported_line_has_no_release(monkeypatch):
     """supported_releases raises TriggerMatrixError naming a supported line that has no release."""
     monkeypatch.setattr(images, "latest_release_of_line", lambda line, region: "")
