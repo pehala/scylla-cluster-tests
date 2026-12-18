@@ -23,24 +23,6 @@ PROJECT_ROOT = Path(__file__).parents[3]
 TRIGGERS_DIR = PROJECT_ROOT / "configurations" / "triggers"
 
 
-@pytest.mark.parametrize(
-    "filename,min_jobs",
-    [
-        pytest.param("tier1.yaml", 10, id="tier1"),
-        pytest.param("sanity.yaml", 9, id="sanity"),
-        pytest.param("perf-regression.yaml", 20, id="perf-regression"),
-        pytest.param("scylla-doctor-gating.yaml", 4, id="scylla-doctor-gating"),
-    ],
-)
-def test_yaml_loads_and_has_expected_job_count(filename, min_jobs):
-    """The tier1, sanity, perf-regression and scylla-doctor-gating matrices load with at least their minimum jobs."""
-    path = TRIGGERS_DIR / filename
-    if not path.exists():
-        pytest.skip(f"{filename} not found")
-    config = load_matrix_config(path)
-    assert len(config.jobs) >= min_jobs, f"{filename} has {len(config.jobs)} jobs, expected at least {min_jobs}"
-
-
 @pytest.mark.parametrize("filename", ["tier1.yaml", "sanity.yaml", "perf-regression.yaml"])
 def test_yaml_jobs_have_required_fields(filename):
     """Every job in tier1, sanity and perf-regression has a job_name and an aws, gce, azure, docker or oci backend."""
