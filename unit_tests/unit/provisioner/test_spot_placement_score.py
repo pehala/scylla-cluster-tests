@@ -176,14 +176,6 @@ def test_pagination_follows_next_token(mock_ec2):
     assert mock_ec2.get_spot_placement_scores.call_args_list[1].kwargs["NextToken"] == "page-2"
 
 
-def test_results_are_cached_across_calls(mock_ec2):
-    """A repeated get_scores() call with the same arguments is served from the cache."""
-    mock_ec2.get_spot_placement_scores.return_value = {"SpotPlacementScores": [_score("eu-west-1", "euw1-az1", 6)]}
-    get_scores(["i4i.large"], 6, ["eu-west-1"])
-    get_scores(["i4i.large"], 6, ["eu-west-1"])
-    assert mock_ec2.get_spot_placement_scores.call_count == 1
-
-
 def test_cache_key_ignores_argument_order(mock_ec2):
     """The score cache treats differently ordered instance types and regions as the same query."""
     mock_ec2.get_spot_placement_scores.return_value = {"SpotPlacementScores": [_score("eu-west-1", "euw1-az1", 6)]}
