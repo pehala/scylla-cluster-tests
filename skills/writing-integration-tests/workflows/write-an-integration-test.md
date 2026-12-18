@@ -159,7 +159,7 @@ A 4-phase process for creating a new integration test in the SCT repository.
 
 1. **Run integration tests:**
    ```bash
-   uv run sct.py integration-tests -t test_your_module.py
+   uv run sct.py integration-tests -t integration/test_your_module.py
    ```
 
 2. **Run a single test with verbose output:**

@@ -2528,7 +2528,12 @@ def unit_tests(test, n, junit_xml):
 
 @cli.command("integration-tests", help="Run all the SCT internal integration-tests")
 @click.option(
-    "-t", "--test", required=False, default=[""], multiple=True, help="Run specific test file from unit-tests directory"
+    "-t",
+    "--test",
+    required=False,
+    default=["integration"],
+    multiple=True,
+    help="Run specific test file from unit-tests directory (default: integration, i.e. unit_tests/integration)",
 )
 @click.option("-n", required=False, default=4, help="Sets number of parallel tests to run, default is 4")
 @click.option("--junit-xml", required=False, default="", help="Path to write JUnit XML report")
