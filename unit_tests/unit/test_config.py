@@ -2377,3 +2377,60 @@ def test_minimum_nemesis_to_execute_rejects_a_negative_number(monkeypatch):
 
     with pytest.raises(ValueError, match="minimum_nemesis_to_execute"):
         sct_config.SCTConfiguration()
+
+
+@pytest.mark.parametrize(
+    "scylla_version,expected_lookup",
+    [
+        pytest.param("2024.2.5-0.20250221.cb9e2a54ae6d-1", "get_scylla_ami_versions", id="full-version-tag"),
+        pytest.param("master:latest", "get_branched_ami", id="branch"),
+        pytest.param("2024.2.0", "get_scylla_ami_versions", id="released"),
+    ],
+)
+def test_aws_ami_lookup_by_scylla_version_form(monkeypatch, scylla_version, expected_lookup):
+    """Full version tags and released versions resolve from the released AMIs, branches from the branched ones."""
+    monkeypatch.setenv("SCT_CLUSTER_BACKEND", "aws")
+    monkeypatch.setenv("SCT_REGION_NAME", "eu-west-1")
+    monkeypatch.setenv("SCT_SCYLLA_VERSION", scylla_version)
+    monkeypatch.setenv("SCT_CONFIG_FILES", '["test-cases/artifacts/ami.yaml"]')
+    monkeypatch.delenv("SCT_AMI_ID_DB_SCYLLA", raising=False)
+    ami = MagicMock(image_id="ami-found")
+    with (
+        patch.object(sct_config, "get_arch_from_instance_type", return_value="x86_64"),
+        patch.object(sct_config, "get_scylla_ami_versions", return_value=[ami]) as versions_lookup,
+        patch.object(sct_config, "get_branched_ami", return_value=[ami]) as branched_lookup,
+    ):
+        conf = sct_config.SCTConfiguration()
+
+    lookups = {"get_scylla_ami_versions": versions_lookup, "get_branched_ami": branched_lookup}
+    assert {name for name, lookup in lookups.items() if lookup.called} == {expected_lookup}
+    assert conf.get("ami_id_db_scylla") == "ami-found"
+
+
+@pytest.mark.parametrize(
+    "scylla_version,expected_lookup",
+    [
+        pytest.param("2024.2.5-0.20250221.cb9e2a54ae6d-1", "get_scylla_images", id="full-version-tag"),
+        pytest.param("master:latest", "get_scylla_images", id="branch"),
+        pytest.param("2024.2.0", "get_released_scylla_images", id="released"),
+    ],
+)
+def test_azure_image_lookup_by_scylla_version_form(monkeypatch, scylla_version, expected_lookup):
+    """Released versions resolve from the community gallery, full version tags and branches from the dev images."""
+    monkeypatch.setenv("SCT_CLUSTER_BACKEND", "azure")
+    monkeypatch.setenv("SCT_AZURE_REGION_NAME", "eastus")
+    monkeypatch.setenv("SCT_SCYLLA_VERSION", scylla_version)
+    monkeypatch.setenv("SCT_CONFIG_FILES", '["test-cases/artifacts/azure-image.yaml"]')
+    monkeypatch.delenv("SCT_AZURE_IMAGE_DB", raising=False)
+    monkeypatch.delenv("SCT_MINICLOUD_ENDPOINT_URL", raising=False)
+    monkeypatch.delenv("AZURE_ENDPOINT_URL", raising=False)
+    image = MagicMock(id="/galleries/scylla/images/found", unique_id="/galleries/scylla/images/found")
+    with (
+        patch.object(sct_config.azure_utils, "get_scylla_images", return_value=[image]) as dev_lookup,
+        patch.object(sct_config.azure_utils, "get_released_scylla_images", return_value=[image]) as released_lookup,
+    ):
+        conf = sct_config.SCTConfiguration()
+
+    lookups = {"get_scylla_images": dev_lookup, "get_released_scylla_images": released_lookup}
+    assert {name for name, lookup in lookups.items() if lookup.called} == {expected_lookup}
+    assert conf.get("azure_image_db") == "/galleries/scylla/images/found"
