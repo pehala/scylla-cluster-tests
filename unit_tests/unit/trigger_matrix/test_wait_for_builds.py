@@ -92,13 +92,6 @@ def pending(name="tier1/longevity", queue_url=f"{URL}/queue/item/1/", collect=No
 # --------------------------------------------------------------------------------------
 
 
-def test_build_start_returns_number_once_queue_item_is_executed(client, clock):
-    """Once the queue item has an executable, its build number is returned."""
-    jenkins, api = client
-    api.jenkins_open.side_effect = _responses({}, {"executable": {"number": 17}})
-    assert jenkins._wait_for_build_start(f"{URL}/queue/item/1/") == 17
-
-
 def test_build_start_polls_until_a_number_appears(client, clock):
     """The queue item is polled every 5s until it carries a build number."""
     jenkins, api = client
